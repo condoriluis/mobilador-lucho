@@ -4,13 +4,24 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
 <title>luchodev</title>
+<link rel="stylesheet" href="piezas.css">
 <link rel="stylesheet" href="juego.css">
 </head>
 <body>
 <div id="video"></div>
 <div id="guia" role="status"></div>
-<div id="pausa" hidden>Juego en pausa. Pulsa F8 para volver.</div>
+<div id="pausa" hidden></div>
+<div id="barra" role="toolbar" aria-label="Edición de teclas" hidden>
+  <strong id="barra-titulo"></strong>
+  <button type="button" class="boton" data-b="toque">Añadir botón</button>
+  <button type="button" class="boton" data-b="macro">Añadir macro</button>
+  <button type="button" class="boton" data-b="lado">Mover panel</button>
+  <button type="button" class="boton" data-b="cancelar">Cancelar</button>
+  <button type="button" class="boton principal" data-b="guardar">Guardar</button>
+</div>
+<aside id="panel" aria-label="Botón elegido" hidden></aside>
 <script src="teclas.js"></script>
+<script src="editor.js"></script>
 <script src="juego.js"></script>
 </body>
 </html>

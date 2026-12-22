@@ -3,17 +3,17 @@
 {
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const TITULOS = { jugar: 'Jugar', teclas: 'Teclas y mouse', video: 'Video', rendimiento: 'Rendimiento', audio: 'Audio', celulares: 'Celulares' };
+const TITULOS = { jugar: 'Jugar', teclas: 'Teclas y mouse', video: 'Video', rendimiento: 'Rendimiento', audio: 'Audio', atajos: 'Atajos', celulares: 'Celulares' };
 const LENTAS = ['jugar', 'terminar', 'fondo', 'wifi', 'conectarIp', 'captura', 'elegir'];
 let ultima = '';
-let E = null, tab = 'jugar', sel = 0, fondo = '', escucha = '', nota = '', arrastre = null, ocupada = '';
+let E = null, tab = 'jugar', fondo = '', escucha = '', nota = '', ocupada = '';
 
 async function pedir(orden, dato) {
   if (LENTAS.includes(orden)) { ocupada = orden; pintar(); }
   const r = await window.api.pedir(orden, dato);
   ocupada = '';
   if (r.error) nota = r.error;
-  else if (r.dato && r.dato.ajustes) { E = r.dato; if (orden !== 'guardar') nota = ''; }
+  else if (r.dato && r.dato.ajustes) { E = r.dato; nota = ''; }
   else if (typeof r.dato === 'string' && !r.dato.startsWith('data:')) nota = r.dato;
   pintar();
   return r.error ? null : r.dato;
@@ -60,7 +60,7 @@ function jugar() {
     <dl>${resumen.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join('')}</dl>
     <div class="fila suelta"><div class="nombre">Grabar esta partida</div>${sw('grabar', 'Grabar esta partida')}</div>
     <button type="button" class="jugar${activa ? ' activa' : ''}" data-jugar ${ocupada === 'jugar' || ocupada === 'terminar' ? 'disabled' : ''}>${activa ? 'Terminar' : ocupada === 'jugar' ? 'Conectando…' : 'Jugar'}</button>
-    ${activa && E.sesion.propio ? '<button type="button" class="boton" data-volver>Volver al juego (F8)</button>' : ''}
+    ${activa && E.sesion.propio ? `<button type="button" class="boton" data-volver>Volver al juego (${esc(nombreTecla(a.atajoVolver))})</button>` : ''}
     ${activa ? '<p class="ayuda">Los cambios de video, audio y rendimiento se aplican en la próxima partida.</p>' : ''}
   </section></div>`;
 }
@@ -74,28 +74,27 @@ function teclas() {
   if (a.control === 'app') {
     const apps = E.apps.length ? E.apps.map((x) => `<div class="fila"><div class="texto"><div class="nombre">${esc(x.nombre)}</div><div class="ayuda">Instalada en el celular</div></div><button type="button" class="boton" data-app="${x.id}">Abrir en el celular</button></div>`).join('')
       : `<div class="fila"><div class="texto"><div class="nombre">No se encontró K2er ni GG Mouse Pro</div><div class="ayuda">Instala una de las dos en el celular y vuelve a buscar.</div></div></div>`;
-    return `${cabeza}<section class="tarjeta filas">${apps}<div class="fila"><div class="texto ayuda">Actívala con su propio activador. Después pulsa Jugar y asigna las teclas dentro de esa app. Durante la partida, Alt suelta el mouse.</div><button type="button" class="boton" data-buscar>Buscar de nuevo</button></div></section>${riesgo()}`;
+    return `${cabeza}<section class="tarjeta filas">${apps}<div class="fila"><div class="texto ayuda">Actívala con su propio activador. Después pulsa Jugar y asigna las teclas dentro de esa app. Durante la partida, ${MOD_SCRCPY[a.modScrcpy]} suelta el mouse.</div><button type="button" class="boton" data-buscar>Buscar de nuevo</button></div></section>${riesgo()}`;
   }
   if (a.control === 'directo') return cabeza;
   return cabeza + editor() + riesgo();
 }
 const riesgo = () => '<p class="ayuda nota">Algunos juegos, como Free Fire, pueden suspender cuentas por jugar con teclado y mouse. Pruébalo primero con una cuenta secundaria.</p>';
 
+// Botón que espera la siguiente tecla que pulses: sirve para los atajos y para la tecla del cursor.
+function capturar(campo, titulo) {
+  const valor = campo === 'cursor' ? perfil().cursor : A()[campo];
+  return `<button type="button" class="boton capta" data-escucha="${campo}" aria-pressed="${escucha === campo}">${titulo}: ${escucha === campo ? 'pulsa una tecla…' : esc(nombreTecla(valor))}</button>`;
+}
+
+// El editor de teclas es el mismo que usa la capa del juego; aquí cada cambio se guarda al momento.
+const editorTeclas = new EditorTeclas({
+  leer: () => (E ? perfil() : null),
+  escribir: (nuevo) => { const perfiles = structuredClone(A().perfiles); perfiles[A().perfil] = nuevo; guardar({ perfiles }); },
+});
+
 function editor() {
-  const p = perfil(), k = p.teclas[sel] || null, a = A();
-  const capturar = (campo, titulo) => `<button type="button" class="boton capta" data-escucha="${campo}" aria-pressed="${escucha === campo}">${titulo}: ${escucha === campo ? 'pulsa una tecla…' : esc(nombreTecla(campo === 'cursor' ? p.cursor : k[campo]))}</button>`;
-  let panel = '<p class="ayuda">Elige un botón del mapa o añade uno nuevo.</p>';
-  if (k) {
-    const repetida = k.tipo === 'toque' && k.tecla && p.teclas.find((o, i) => i !== sel && (o.tecla === k.tecla || [o.arriba, o.abajo, o.izquierda, o.derecha].includes(k.tecla)));
-    panel = `<label for="nombre">Acción</label><input id="nombre" type="text" maxlength="40" value="${esc(k.nombre)}" data-campo="nombre">
-    <div class="seg" role="group" aria-label="Tipo">${[['toque', 'Toque'], ['palanca', 'Palanca'], ['mira', 'Mira']].map(([v, t]) => `<button type="button" data-tipo="${v}" aria-pressed="${k.tipo === v}">${t}</button>`).join('')}</div>
-    ${k.tipo === 'toque' ? `${capturar('tecla', 'Tecla')}<div class="trio">${['Mouse0', 'Mouse2', 'Mouse1'].map((m) => `<button type="button" class="boton" data-raton="${m}">${nombreTecla(m)}</button>`).join('')}</div>` : ''}
-    ${k.tipo === 'palanca' ? `${capturar('arriba', 'Arriba')}${capturar('abajo', 'Abajo')}${capturar('izquierda', 'Izquierda')}${capturar('derecha', 'Derecha')}<div class="nombre">Recorrido</div>${rango('radio', 'Recorrido', 3, 30, 1, ' %', k.radio, 'data-campo')}` : ''}
-    ${k.tipo === 'mira' ? `<p class="ayuda">Mueve la cámara con el mouse. Colócala en una zona libre de botones.</p><div class="nombre">Sensibilidad horizontal</div>${rango('sx', 'Sensibilidad horizontal', 1, 100, 1, ' %', k.sx, 'data-campo')}<div class="nombre">Sensibilidad vertical</div>${rango('sy', 'Sensibilidad vertical', 1, 100, 1, ' %', k.sy, 'data-campo')}` : ''}
-    ${repetida ? `<p class="alerta">Esta tecla ya se usa en ${esc(repetida.nombre)}.</p>` : ''}
-    <button type="button" class="boton" data-quitar>Eliminar botón</button>`;
-  }
-  const d = elegido();
+  const p = perfil(), a = A(), d = elegido();
   const proporcion = d && d.ancho ? `${Math.max(d.ancho, d.alto)} / ${Math.min(d.ancho, d.alto)}` : '20 / 9';
   return `<section class="tarjeta barra">
     <label for="perfil">Perfil</label><select id="perfil" data-perfil>${a.perfiles.map((x, i) => `<option value="${i}" ${i === a.perfil ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select>
@@ -104,13 +103,12 @@ function editor() {
   </section>
   <div class="dos">
   <section class="tarjeta ancha">
-    <div class="escena" id="escena" data-proporcion="${proporcion}">${fondo ? `<img src="${fondo}" alt="">` : ''}
-      ${p.teclas.map((x, i) => `<button type="button" class="ficha ${x.tipo}" data-ficha="${i}" data-x="${x.x}" data-y="${x.y}" data-radio="${x.tipo === 'palanca' ? x.radio : 0}" aria-pressed="${i === sel}" aria-label="${esc(x.nombre)}">${esc(x.tipo === 'palanca' ? [x.arriba, x.izquierda, x.abajo, x.derecha].map(nombreTecla).join(' ') : x.tipo === 'mira' ? 'Mira' : nombreTecla(x.tecla))}</button>`).join('')}
-    </div>
-    <div class="acciones"><button type="button" class="boton" data-anadir>Añadir botón</button><button type="button" class="boton" data-fondo ${ocupada === 'fondo' ? 'disabled' : ''}>${ocupada === 'fondo' ? 'Capturando…' : 'Usar la pantalla del celular'}</button><span class="ayuda">Abre el juego en el celular, captura su pantalla y arrastra cada tecla sobre su botón.</span></div>
-    <div class="filas borde">${fila('Tecla para soltar el mouse', 'Alterna entre apuntar y usar el cursor.', capturar('cursor', 'Tecla'))}${fSw('verTeclas', 'Mostrar las teclas sobre el juego', 'Durante la partida: F1 las muestra u oculta, F8 vuelve al juego y F10 termina.')}${fSeg('ventana', 'Ventana del juego', '', [['normal', 'Ventana'], ['completa', 'Pantalla completa']])}</div>
+    <div class="escena" id="escena" data-proporcion="${proporcion}">${fondo ? `<img src="${fondo}" alt="">` : ''}</div>
+    <div class="acciones"><button type="button" class="boton" data-anadir="toque">Añadir botón</button><button type="button" class="boton" data-anadir="macro">Añadir macro</button><button type="button" class="boton" data-fondo ${ocupada === 'fondo' ? 'disabled' : ''}>${ocupada === 'fondo' ? 'Capturando…' : 'Usar la pantalla del celular'}</button></div>
+    <p class="ayuda">Durante la partida, ${esc(nombreTecla(a.atajoEditar))} abre este mismo editor encima del juego, en vivo. Aquí puedes prepararlo sobre una captura.</p>
+    <div class="filas borde">${fSw('verTeclas', 'Mostrar las teclas sobre el juego', `${esc(nombreTecla(a.atajoTeclas))} las muestra u oculta durante la partida. Los atajos se cambian en Atajos.`)}${fSeg('ventana', 'Ventana del juego', '', [['normal', 'Ventana'], ['completa', 'Pantalla completa']])}</div>
   </section>
-  <section class="tarjeta lado">${panel}</section></div>`;
+  <section class="tarjeta lado" id="panel-tecla"></section></div>`;
 }
 
 const video = () => tarjeta([
@@ -140,6 +138,28 @@ const audio = () => tarjeta([
     fRango('aespera', 'Espera de audio', 'Menos es más inmediato. Súbela si el sonido se corta.', 20, 200, 10, ' ms')] : []),
 ]);
 
+// Teclas del juego del perfil actual que chocan con un atajo.
+function choque(tecla) {
+  const k = perfil().teclas.find((x) => [x.tecla, x.arriba, x.abajo, x.izquierda, x.derecha].includes(tecla));
+  return k ? `<span class="alerta">También es la tecla de «${esc(k.nombre)}» en este perfil: el atajo gana.</span>` : '';
+}
+function atajos() {
+  const a = A(), p = perfil();
+  return `<section class="tarjeta filas">
+    <div class="fila"><div class="texto"><div class="nombre">Con mapeo propio</div><div class="ayuda">Pulsa un botón y luego la tecla nueva. Esc cancela.</div></div></div>
+    ${fila('Soltar o capturar el cursor', `Alterna entre apuntar y usar el mouse. Se guarda en el perfil «${esc(p.nombre)}».`, capturar('cursor', 'Tecla'))}
+    ${fila('Mostrar u ocultar las teclas', choque(a.atajoTeclas), capturar('atajoTeclas', 'Tecla'))}
+    ${fila('Editar las teclas sobre el juego', `Abre el editor en vivo. Púlsala otra vez para guardar. ${choque(a.atajoEditar)}`, capturar('atajoEditar', 'Tecla'))}
+    ${fila('Volver al juego', `Funciona desde cualquier ventana. Admite F1 a F24, Insert, Inicio, Fin, Re Pág y Av Pág. ${choque(a.atajoVolver)}`, capturar('atajoVolver', 'Tecla'))}
+    ${fila('Terminar la partida', choque(a.atajoTerminar), capturar('atajoTerminar', 'Tecla'))}
+  </section>
+  <section class="tarjeta filas">
+    <div class="fila"><div class="texto"><div class="nombre">Con app de teclas o control directo</div><div class="ayuda">Estos modos usan los atajos de scrcpy.</div></div></div>
+    ${fSeg('modScrcpy', 'Soltar o capturar el cursor', 'Púlsala sola. Con F cambia a pantalla completa y con Q cierra el juego.', Object.entries(MOD_SCRCPY))}
+  </section>
+  <div><button type="button" class="boton" data-atajos-base>Restablecer atajos</button></div>`;
+}
+
 const PASOS = [['Activa las opciones ocultas', 'En Ajustes, entra en «Acerca del teléfono» y toca siete veces «Número de compilación».'], ['Enciende la depuración USB', 'Está en «Opciones de desarrollador». En Xiaomi, activa también «Depuración USB (ajustes de seguridad)» y reinicia.'], ['Conecta el cable', 'Usa un cable que transmita datos, no solo carga.'], ['Acepta el permiso', 'Toca «Permitir» en el celular. Hazlo solo en tu propia PC.']];
 function celulares() {
   const lista = E.dispositivos.map((d) => {
@@ -152,7 +172,7 @@ function celulares() {
   <section class="tarjeta"><h2>Preparar un celular nuevo</h2><ol class="pasos">${PASOS.map(([t, d]) => `<li><div class="nombre">${t}</div><div class="ayuda">${d}</div></li>`).join('')}</ol></section>
   <p class="ayuda nota">luchodev ${esc(E.version)}. Funciona con scrcpy, de Genymobile y Romain Vimont. <button type="button" class="enlace" data-licencias>Ver licencias</button></p>`;
 }
-const SECCIONES = { jugar, teclas, video, rendimiento, audio, celulares };
+const SECCIONES = { jugar, teclas, video, rendimiento, audio, atajos, celulares };
 
 // ---------- dibujo ----------
 function pintar() {
@@ -172,18 +192,10 @@ function colocar() {
   const escena = $('#escena');
   if (!escena) return;
   escena.style.aspectRatio = escena.dataset.proporcion;
-  escena.querySelectorAll('.ficha').forEach((f) => {
-    f.style.left = `${f.dataset.x}%`; f.style.top = `${f.dataset.y}%`;
-    if (Number(f.dataset.radio)) f.style.height = `${Number(f.dataset.radio) * 2}%`;
-  });
+  editorTeclas.montar(escena, $('#panel-tecla'));
 }
-const quieto = () => arrastre || escucha || (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName));
+const quieto = () => editorTeclas.ocupado || escucha || (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName));
 
-function cambiarTecla(cambio) {
-  const perfiles = structuredClone(A().perfiles);
-  Object.assign(perfiles[A().perfil].teclas[sel], cambio);
-  return guardar({ perfiles });
-}
 function cambiarPerfiles(fn, indice) {
   const perfiles = structuredClone(A().perfiles);
   const nuevo = fn(perfiles);
@@ -209,25 +221,22 @@ document.addEventListener('click', (e) => {
   else if (d.wifi) pedir('wifi', d.wifi);
   else if (d.desconectar) pedir('desconectar', d.desconectar);
   else if ('licencias' in d) pedir('licencias');
-  else if (d.escucha) { escucha = escucha === d.escucha ? '' : d.escucha; pintar(); }
-  else if (d.raton) cambiarTecla({ tecla: d.raton });
-  else if (d.tipo) cambiarTecla({ tipo: d.tipo });
-  else if ('quitar' in d) cambiarPerfiles((p) => { p[A().perfil].teclas.splice(sel, 1); sel = 0; });
-  else if ('anadir' in d) cambiarPerfiles((p) => { sel = p[A().perfil].teclas.push({ tipo: 'toque', nombre: 'Nuevo botón', tecla: '', x: 50, y: 50 }) - 1; });
+  else if (d.escucha) { escucha = escucha === d.escucha ? '' : d.escucha; nota = ''; pintar(); }
+  else if (d.anadir) editorTeclas.anadir(d.anadir);
   else if ('fondo' in d) pedir('fondo').then((img) => { if (img) { fondo = img; pintar(); } });
-  else if ('perfilNuevo' in d) { sel = 0; cambiarPerfiles((p) => p.push({ nombre: `Perfil ${p.length + 1}`, cursor: 'AltLeft', teclas: [] }) - 1); }
+  else if ('atajosBase' in d) cambiarPerfiles((p) => { p[A().perfil].cursor = 'AltLeft'; }).then(() => guardar({ atajoTeclas: 'F1', atajoEditar: 'F2', atajoVolver: 'F8', atajoTerminar: 'F10', modScrcpy: 'lalt,lsuper' }));
+  else if ('perfilNuevo' in d) { editorTeclas.sel = 0; cambiarPerfiles((p) => p.push({ nombre: `Perfil ${p.length + 1}`, cursor: 'AltLeft', teclas: [] }) - 1); }
   else if ('perfilCopia' in d) cambiarPerfiles((p) => p.push({ ...structuredClone(p[A().perfil]), nombre: `${p[A().perfil].nombre} copia`.slice(0, 40) }) - 1);
-  else if ('perfilQuita' in d) { sel = 0; cambiarPerfiles((p) => { p.splice(A().perfil, 1); return 0; }); }
+  else if ('perfilQuita' in d) { editorTeclas.sel = 0; cambiarPerfiles((p) => { p.splice(A().perfil, 1); return 0; }); }
 });
 document.addEventListener('input', (e) => {
   const i = e.target;
-  if (i.type === 'range') i.nextElementSibling.textContent = i.value + i.nextElementSibling.textContent.replace(/^[\d.]+/, '');
+  if (i.type === 'range' && i.dataset.set) i.nextElementSibling.textContent = i.value + i.nextElementSibling.textContent.replace(/^[\d.]+/, '');
 });
 document.addEventListener('change', (e) => {
   const i = e.target, d = i.dataset;
   if (d.set) guardar({ [d.set]: Number(i.value) });
-  else if (d.campo) cambiarTecla({ [d.campo]: i.type === 'range' ? Number(i.value) : i.value });
-  else if ('perfil' in d) { sel = 0; guardar({ perfil: Number(i.value) }); }
+  else if ('perfil' in d) { editorTeclas.sel = 0; guardar({ perfil: Number(i.value) }); }
   else if ('nombrePerfil' in d) cambiarPerfiles((p) => { p[A().perfil].nombre = i.value; });
 });
 document.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'ip-form') pedir('conectarIp', $('#ip').value); });
@@ -236,29 +245,14 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
   const campo = escucha; escucha = '';
   if (e.code === 'Escape' || !TECLA_VALIDA.test(e.code)) return pintar();
-  if (campo === 'cursor') cambiarPerfiles((p) => { p[A().perfil].cursor = e.code; }); else cambiarTecla({ [campo]: e.code });
+  const atajosDeJuego = ['atajoTeclas', 'atajoEditar', 'atajoVolver', 'atajoTerminar'];
+  const usada = campo === 'cursor' ? atajosDeJuego.some((otro) => A()[otro] === e.code) : campo.startsWith('atajo') && perfil().cursor === e.code;
+  if (usada) { nota = 'Esa tecla ya se usa en otro atajo.'; return pintar(); }
+  if (campo === 'cursor') return cambiarPerfiles((p) => { p[A().perfil].cursor = e.code; });
+  if (campo === 'atajoVolver' && !TECLA_GLOBAL.test(e.code)) { nota = 'Para volver al juego usa F1 a F24, Insert, Inicio, Fin, Re Pág o Av Pág.'; return pintar(); }
+  if (atajosDeJuego.some((otro) => otro !== campo && A()[otro] === e.code)) { nota = 'Esa tecla ya se usa en otro atajo.'; return pintar(); }
+  guardar({ [campo]: e.code });
 }, true);
-
-// Arrastrar fichas sobre el mapa.
-document.addEventListener('pointerdown', (e) => {
-  const f = e.target.closest('.ficha');
-  if (!f) return;
-  sel = Number(f.dataset.ficha); escucha = '';
-  arrastre = { f, movido: false };
-  f.setPointerCapture(e.pointerId);
-});
-document.addEventListener('pointermove', (e) => {
-  if (!arrastre) return;
-  const c = $('#escena').getBoundingClientRect();
-  const x = Math.min(98, Math.max(2, ((e.clientX - c.left) / c.width) * 100)), y = Math.min(96, Math.max(4, ((e.clientY - c.top) / c.height) * 100));
-  arrastre.f.style.left = `${x}%`; arrastre.f.style.top = `${y}%`;
-  Object.assign(arrastre, { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, movido: true });
-});
-document.addEventListener('pointerup', () => {
-  if (!arrastre) return;
-  const a = arrastre; arrastre = null;
-  if (a.movido) cambiarTecla({ x: a.x, y: a.y }); else pintar();
-});
 
 // El estado llega cada pocos segundos: solo se redibuja si cambió, para no pisar un clic a medias.
 window.api.alCambiar((estado) => {

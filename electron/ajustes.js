@@ -26,7 +26,17 @@ const ESQUEMA = {
   grabar: { t: 'bool', def: false },
   verTeclas: { t: 'bool', def: true },
   perfil: { t: 'entero', min: 0, max: 499, def: 0 },
+  // Atajos durante la partida. «Volver al juego» funciona desde cualquier ventana, así que solo admite teclas
+  // que no se usan para escribir.
+  atajoTeclas: { t: 'tecla', def: 'F1' },
+  atajoEditar: { t: 'tecla', def: 'F2' },
+  atajoVolver: { t: 'global', def: 'F8' },
+  atajoTerminar: { t: 'tecla', def: 'F10' },
+  // Tecla con la que scrcpy suelta el mouse en el modo «App de teclas».
+  modScrcpy: { t: 'lista', v: ['lalt,lsuper', 'lalt', 'lctrl', 'ralt', 'rctrl', 'rsuper'], def: 'lalt,lsuper' },
 };
+const ATAJOS = ['atajoTeclas', 'atajoEditar', 'atajoVolver', 'atajoTerminar'];
+const GLOBAL = /^(F([1-9]|1[0-9]|2[0-4])|Insert|Home|End|PageUp|PageDown)$/;
 
 const MODOS = {
   frio: { tam: '1024', fps: '45', codec: 'h264', bitrate: 4, espera: '0', aespera: 50, pantallaOff: true },
@@ -37,7 +47,7 @@ const MODOS = {
 
 // Código de tecla como lo da el navegador (KeyW, Space, ShiftLeft) o un botón del mouse (Mouse0..Mouse4).
 const TECLA = /^[A-Za-z0-9]{1,24}$/;
-const TIPOS = ['toque', 'palanca', 'mira'];
+const TIPOS = ['toque', 'palanca', 'mira', 'macro'];
 
 function perfilInicial() {
   const t = (nombre, tecla, x, y) => ({ tipo: 'toque', nombre, tecla, x, y });
@@ -70,6 +80,14 @@ function sanearTecla(k) {
     r.izquierda = tecla(k.izquierda, 'KeyA'); r.derecha = tecla(k.derecha, 'KeyD');
   }
   if (k.tipo === 'mira') { r.sx = num(k.sx, 1, 100, 50); r.sy = num(k.sy, 1, 100, 45); }
+  // Macro: una tecla que toca varios puntos, todos a la vez o uno tras otro.
+  if (k.tipo === 'macro') {
+    r.tecla = tecla(k.tecla, '');
+    r.modo = k.modo === 'secuencia' ? 'secuencia' : 'juntos';
+    r.pausa = Math.round(num(k.pausa, 20, 1000, 80));
+    r.repetir = k.repetir === true;
+    r.puntos = (Array.isArray(k.puntos) ? k.puntos : []).slice(0, 30).filter((p) => p && typeof p === 'object').map((p) => ({ x: num(p.x, 0, 100, 50), y: num(p.y, 0, 100, 50) }));
+  }
   return r;
 }
 
@@ -94,8 +112,12 @@ function sanear(crudo, base) {
     if (e.t === 'bool') a[k] = typeof v === 'boolean' ? v : e.def;
     else if (e.t === 'lista') a[k] = e.v.includes(v) ? v : e.def;
     else if (e.t === 'entero') a[k] = Math.round(num(v, e.min, e.max, e.def));
+    else if (e.t === 'tecla') a[k] = tecla(v, e.def);
+    else if (e.t === 'global') a[k] = typeof v === 'string' && GLOBAL.test(v) ? v : e.def;
     else a[k] = texto(v, e.max, e.def);
   }
+  // Dos atajos no pueden compartir tecla: si chocan, se conservan los que había.
+  if (new Set(ATAJOS.map((k) => a[k])).size < ATAJOS.length) for (const k of ATAJOS) a[k] = base && base[k] && new Set(ATAJOS.map((x) => base[x])).size === ATAJOS.length ? base[k] : ESQUEMA[k].def;
   a.perfiles = sanearPerfiles('perfiles' in c ? c.perfiles : a.perfiles);
   if (a.perfil >= a.perfiles.length) a.perfil = 0;
   return a;
@@ -105,4 +127,4 @@ function modoActual(a) {
   return Object.keys(MODOS).find((m) => Object.keys(MODOS[m]).every((k) => MODOS[m][k] === a[k])) || '';
 }
 
-module.exports = { sanear, MODOS, modoActual, perfilInicial, ESQUEMA };
+module.exports = { sanear, MODOS, modoActual, perfilInicial, ESQUEMA, GLOBAL };

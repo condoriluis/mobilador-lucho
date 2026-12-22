@@ -163,7 +163,16 @@ function cerrarVideo() {
 
 function avisarCapa() {
   if (!capa || capa.isDestroyed()) return;
-  capa.webContents.send('juego', { tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], verTeclas: ajustes.verTeclas });
+  capa.webContents.send('juego', { tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], verTeclas: ajustes.verTeclas,
+    atajos: { teclas: ajustes.atajoTeclas, editar: ajustes.atajoEditar, volver: ajustes.atajoVolver, terminar: ajustes.atajoTerminar } });
+}
+/** El atajo de «Volver al juego» funciona aunque el teclado esté en otra ventana. Solo existe durante la partida. */
+let atajoPuesto = '';
+function ponerAtajo(tecla) {
+  if (atajoPuesto === tecla) return;
+  if (atajoPuesto) globalShortcut.unregister(atajoPuesto);
+  atajoPuesto = '';
+  if (tecla && globalShortcut.register(tecla, volverAlJuego)) atajoPuesto = tecla;
 }
 /** La capa en pausa deja pasar los clics, para no estorbar a otras ventanas. */
 function pausa(si) {
@@ -191,8 +200,7 @@ function abrirCapa() {
   esta.on('blur', () => pausa(true));
   esta.on('focus', () => pausa(false));
   esta.on('closed', () => { if (capa === esta) { capa = null; if (sesion.activa) terminar(); } });
-  // F8 funciona aunque el teclado esté en otra ventana: devuelve el control al juego.
-  globalShortcut.register('F8', volverAlJuego);
+  ponerAtajo(ajustes.atajoVolver);
 }
 
 async function jugar(silencio = false) {
@@ -238,7 +246,7 @@ function soltar() {
   const p = sesion.proceso;
   Object.assign(sesion, { activa: false, proceso: null, control: null, fps: null, serial: '', celular: null });
   if (p) matar(p);
-  globalShortcut.unregister('F8');
+  ponerAtajo('');
   if (capa && !capa.isDestroyed()) capa.destroy();
 }
 
@@ -264,7 +272,20 @@ const serialDe = (dato) => {
 
 const ORDENES = {
   estado: () => foto(),
-  guardar: (dato) => { ajustes = sanear(dato, ajustes); guardarAjustes(); avisarCapa(); return foto(); },
+  guardar: (dato) => {
+    ajustes = sanear(dato, ajustes); guardarAjustes();
+    if (capa && !capa.isDestroyed()) { ponerAtajo(ajustes.atajoVolver); avisarCapa(); }
+    return foto();
+  },
+  // Edición en vivo: la capa del juego entrega el perfil actual ya retocado.
+  guardarPerfil: (dato) => {
+    if (!dato || typeof dato !== 'object' || !Array.isArray(dato.teclas)) throw new Error('Perfil no válido.');
+    const perfiles = structuredClone(ajustes.perfiles);
+    perfiles[ajustes.perfil] = dato;
+    ajustes = sanear({ perfiles }, ajustes); guardarAjustes();
+    avisarCapa(); avisar();
+    return true;
+  },
   modo: (dato) => { if (MODOS[dato]) { ajustes = sanear(MODOS[dato], ajustes); guardarAjustes(); } return foto(); },
   elegir: async (dato) => { const s = serialDe(dato); if (sesion.activa) await terminar(); ajustes.serial = s; guardarAjustes(); estado.apps = []; estado.bateria = null; return foto(); },
   jugar: async () => { await jugar(); return foto(); },
@@ -331,13 +352,13 @@ else {
     cargarAjustes();
     ipcMain.handle('orden', async (evento, orden, dato) => {
       const desdeCapa = esDe(evento, capa);
-      if (!esDe(evento, ventana) && !(desdeCapa && orden === 'terminar')) return { error: 'No permitido.' };
+      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil'].includes(orden))) return { error: 'No permitido.' };
       if (!Object.hasOwn(ORDENES, orden)) return { error: 'Orden desconocida.' };
       try { return { dato: await ORDENES[orden](dato) }; } catch (e) { return { error: e.message || 'Algo falló.' }; }
     });
     ipcMain.on('toque', (evento, accion, id, x, y) => {
       if (!esDe(evento, capa) || !sesion.control || !sesion.tamano) return;
-      if (![0, 1, 2].includes(accion) || !Number.isInteger(id) || id < 0 || id > 5000 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      if (![0, 1, 2].includes(accion) || !Number.isInteger(id) || id < 0 || id > 1000000 || !Number.isFinite(x) || !Number.isFinite(y)) return;
       sesion.control.tocar(accion, id, Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y)), sesion.tamano.ancho, sesion.tamano.alto);
     });
     abrirVentana();

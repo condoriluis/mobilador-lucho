@@ -19,12 +19,29 @@ test('las teclas de un perfil se sanean', () => {
   assert.deepEqual(a.perfiles[0].teclas.map((k) => k.tipo), ['toque', 'mira']);
   assert.equal(a.perfiles[0].teclas[0].tecla, ''); assert.equal(a.perfiles[0].teclas[0].x, 100); assert.equal(a.perfiles[0].teclas[1].sx, 100);
 });
+test('los atajos se sanean y no pueden repetirse', () => {
+  const base = sanear({});
+  assert.deepEqual([base.atajoTeclas, base.atajoEditar, base.atajoVolver, base.atajoTerminar, base.modScrcpy], ['F1', 'F2', 'F8', 'F10', 'lalt,lsuper']);
+  assert.equal(sanear({ atajoEditar: 'F1' }, base).atajoEditar, 'F2');
+  assert.equal(sanear({ atajoVolver: 'KeyF' }, base).atajoVolver, 'F8');
+  assert.equal(sanear({ atajoVolver: 'Insert', atajoTeclas: 'KeyH' }, base).atajoVolver, 'Insert');
+  const repetido = sanear({ atajoTerminar: 'F8' }, sanear({ atajoTeclas: 'F3' }));
+  assert.deepEqual([repetido.atajoTeclas, repetido.atajoVolver, repetido.atajoTerminar], ['F3', 'F8', 'F10']);
+  assert.equal(sanear({ modScrcpy: 'x; calc' }).modScrcpy, 'lalt,lsuper');
+});
+test('las macros se sanean', () => {
+  const a = sanear({ perfiles: [{ nombre: 'P', teclas: [{ tipo: 'macro', tecla: 'KeyE', x: 10, y: 20, modo: 'raro', pausa: 5, repetir: 'sí', puntos: [{ x: 500, y: 3 }, null, 'x', { x: 1, y: 2 }] }] }] });
+  assert.deepEqual(a.perfiles[0].teclas[0], { tipo: 'macro', nombre: 'Botón', x: 10, y: 20, tecla: 'KeyE', modo: 'juntos', pausa: 20, repetir: false, puntos: [{ x: 100, y: 3 }, { x: 1, y: 2 }] });
+  const muchos = sanear({ perfiles: [{ teclas: [{ tipo: 'macro', modo: 'secuencia', repetir: true, puntos: Array.from({ length: 80 }, () => ({ x: 1, y: 1 })) }] }] });
+  assert.equal(muchos.perfiles[0].teclas[0].puntos.length, 30); assert.equal(muchos.perfiles[0].teclas[0].repetir, true);
+});
 test('cada modo se reconoce', () => {
   for (const m of Object.keys(MODOS)) assert.equal(modoActual(sanear(MODOS[m])), m);
 });
 test('argumentos para la app de teclas', () => {
   const r = argumentos(sanear({}), { serial: 'ABC', sdk: 34 });
-  for (const x of ['--serial=ABC', '--max-size=1280', '--max-fps=60', '--video-codec=h264', '--video-bit-rate=8M', '--keyboard=uhid', '--mouse=uhid', '--turn-screen-off', '--stay-awake', '--audio-codec=opus', '--audio-bit-rate=128K']) assert.ok(r.includes(x), x);
+  assert.ok(argumentos(sanear({ modScrcpy: 'rctrl' }), { serial: 'A' }).includes('--shortcut-mod=rctrl'));
+  for (const x of ['--serial=ABC', '--shortcut-mod=lalt,lsuper', '--max-size=1280', '--max-fps=60', '--video-codec=h264', '--video-bit-rate=8M', '--keyboard=uhid', '--mouse=uhid', '--turn-screen-off', '--stay-awake', '--audio-codec=opus', '--audio-bit-rate=128K']) assert.ok(r.includes(x), x);
   assert.ok(!r.some((x) => x.startsWith('--record') || x.startsWith('--video-buffer') || x === '--no-audio'));
 });
 test('argumentos según el celular y el modo de control', () => {

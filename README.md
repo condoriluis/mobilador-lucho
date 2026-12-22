@@ -8,9 +8,12 @@ luchodev es un panel de control sencillo: por dentro usa [scrcpy](https://github
 - **Jugar**: abre el juego en su propia ventana. Muestra FPS, temperatura y batería, y permite capturar, grabar y usar los botones del celular.
 - **Teclas y mouse**, de tres maneras:
   - **App de teclas** (por defecto): el celular ve un teclado y un mouse reales, para K2er o GG Mouse Pro.
-  - **Mapeo propio**: luchodev convierte teclas y mouse en toques. Perfiles y botones sin límite, palanca de movimiento y mira con el mouse.
+  - **Mapeo propio**: luchodev convierte teclas y mouse en toques. Perfiles y botones sin límite, palanca de
+    movimiento, mira con el mouse y macros (una tecla que toca varios puntos, a la vez o uno tras otro, con
+    repetición opcional). Las teclas se editan sobre una captura o en vivo encima del juego.
   - **Directo**: el mouse toca la pantalla y el teclado escribe.
 - **Video, Rendimiento y Audio**: resolución, FPS, códec, calidad, latencia, pantalla del celular apagada y aviso de temperatura.
+- **Atajos**: las teclas para mostrar las teclas, volver al juego, terminar y soltar el cursor se pueden cambiar.
 - **Celulares**: elegir celular, pasar de USB a Wi-Fi y guía para activar la depuración USB.
 
 ## Desarrollo
@@ -33,6 +36,7 @@ npm run instalador  # genera dist/luchodev-Instalador-<versión>.exe (también d
 | `electron/control.js` | Canal de toques del mapeo propio |
 | `electron/ajustes.js` | Valores por defecto, modos y saneado |
 | `web/` | Panel (`index.html`) y capa de teclas sobre el juego (`juego.html`) |
+| `web/editor.js` | Editor de teclas, compartido por el panel y por la edición en vivo |
 
 Detalles que importan en Windows:
 
@@ -41,7 +45,8 @@ Detalles que importan en Windows:
 - Con mapeo propio, una capa transparente sobre el juego recoge teclado y mouse y los envía como toques por un
   segundo servidor de scrcpy (sin video ni audio). A pantalla completa scrcpy no cambia de tamaño; en ventana,
   al girar el celular se reabre el video con la forma nueva.
-- Durante una partida con mapeo propio: F1 muestra u oculta las teclas, F8 devuelve el control al juego y F10 termina.
+- Durante una partida con mapeo propio, por defecto: F1 muestra u oculta las teclas, F2 abre el editor en vivo
+  (otra vez F2 guarda, Esc cancela), F8 devuelve el control al juego y F10 termina. Se cambian en Atajos.
 
 Seguridad: la interfaz corre aislada (sin Node, con CSP), todas las órdenes se validan en `main.js` y los
 comandos se lanzan sin shell. scrcpy no se guarda en el repo: se descarga del sitio oficial con huella fija.

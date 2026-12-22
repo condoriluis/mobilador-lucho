@@ -1,15 +1,21 @@
 'use strict';
-// Motor del mapeo propio: convierte teclado y mouse en toques sobre la pantalla del celular.
-// Cada botón usa su propio «dedo» (identificador), así se pueden pulsar varios a la vez.
+// Capa del juego con mapeo propio. Tiene dos estados:
+//  - jugando: convierte teclado y mouse en toques sobre la pantalla del celular;
+//  - editando: las teclas se arrastran y se configuran encima del juego, en vivo.
+// Cada botón usa sus propios «dedos» (identificadores), así se pueden pulsar varios a la vez.
 {
 const video = document.getElementById('video'), guia = document.getElementById('guia');
+const barra = document.getElementById('barra'), panel = document.getElementById('panel');
 const ABAJO = 0, ARRIBA = 1, MOVER = 2;
-const DEDO_CURSOR = 4000;
-let perfil = null, tamano = null, caja = { x: 0, y: 0, width: 1, height: 1 };
+const DEDO_CURSOR = 999999, DEDOS_POR_BOTON = 40, TOQUE_MS = 35;
+let atajos = { teclas: 'F1', editar: 'F2', volver: 'F8', terminar: 'F10' };
+let ultimo = null, perfil = null, tamano = null, caja = { x: 0, y: 0, width: 1, height: 1 };
 let porTecla = new Map(), palancas = [], mira = null, apuntando = false, libre = false, cursorAbajo = false, relojGuia = 0;
+let editando = false, borrador = null;
 const pulsadas = new Set();
 
 const tocar = (accion, id, x, y) => window.api.toque(accion, id, x / 100, y / 100);
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 function decir(texto, ms = 4500) { guia.textContent = texto; clearTimeout(relojGuia); if (ms) relojGuia = setTimeout(() => { guia.textContent = ''; }, ms); }
 
 function encajar() {
@@ -21,31 +27,37 @@ function encajar() {
 }
 
 function soltarTodo() {
-  for (const b of porTecla.values()) if (b.abajo) { b.abajo = false; tocar(ARRIBA, b.id, b.x, b.y); b.ficha.classList.remove('pulsada'); }
+  for (const b of new Set(porTecla.values())) soltarBoton(b);
   for (const p of palancas) if (p.activa) { p.activa = false; tocar(ARRIBA, p.id, p.px, p.py); p.ficha.classList.remove('pulsada'); }
-  if (mira && mira.activa) { mira.activa = false; tocar(ARRIBA, mira.id, mira.px, mira.py); }
+  soltarMira();
   if (cursorAbajo) { cursorAbajo = false; tocar(ARRIBA, DEDO_CURSOR, 50, 50); }
   pulsadas.clear();
 }
 
+/** Prepara el juego con un perfil: crea las fichas y los botones que escuchan cada tecla. */
 function montar(dato) {
-  soltarTodo();
-  perfil = dato.perfil; tamano = dato.tamano;
-  document.body.classList.toggle('ocultas', !dato.verTeclas);
+  ultimo = dato;
+  tamano = dato.tamano; atajos = dato.atajos || atajos;
+  document.getElementById('pausa').textContent = `Juego en pausa. Pulsa ${nombreTecla(atajos.volver)} para volver.`;
   encajar();
+  if (editando) return; // el giro del celular no interrumpe la edición
+  soltarTodo();
+  perfil = dato.perfil;
+  document.body.classList.toggle('ocultas', !dato.verTeclas);
   video.textContent = ''; porTecla = new Map(); palancas = []; mira = null;
   perfil.teclas.forEach((k, i) => {
     const ficha = document.createElement('div');
     ficha.className = `ficha ${k.tipo}`;
     Object.assign(ficha.style, { left: `${k.x}%`, top: `${k.y}%` });
-    const b = { ...k, id: i + 1, ficha, abajo: false };
-    if (k.tipo === 'toque') { if (!k.tecla) return; ficha.textContent = nombreTecla(k.tecla); porTecla.set(k.tecla, b); }
+    const b = { ...k, id: (i + 1) * DEDOS_POR_BOTON, ficha, abajo: false };
+    if (k.tipo === 'toque' || k.tipo === 'macro') { if (!k.tecla) return; ficha.textContent = nombreTecla(k.tecla); porTecla.set(k.tecla, b); }
     if (k.tipo === 'palanca') { ficha.style.height = `${k.radio * 2}%`; ficha.textContent = nombreTecla(k.arriba); palancas.push(Object.assign(b, { activa: false, px: k.x, py: k.y })); }
     if (k.tipo === 'mira') { if (mira) return; ficha.hidden = true; mira = Object.assign(b, { activa: false, px: k.x, py: k.y }); }
     video.append(ficha);
   });
   if (document.pointerLockElement && !mira) document.exitPointerLock();
-  decir(mira ? `Haz clic sobre el juego para apuntar con el mouse. ${nombreTecla(perfil.cursor)} lo suelta. F1 muestra las teclas. F8 vuelve al juego. F10 termina.` : 'Haz clic sobre el juego y usa tus teclas. F1 muestra las teclas. F10 termina.', 7000);
+  const ayuda = `${nombreTecla(atajos.editar)} edita las teclas. ${nombreTecla(atajos.teclas)} las muestra. ${nombreTecla(atajos.volver)} vuelve al juego. ${nombreTecla(atajos.terminar)} termina.`;
+  decir(mira ? `Haz clic sobre el juego para apuntar con el mouse. ${nombreTecla(perfil.cursor)} lo suelta. ${ayuda}` : `Haz clic sobre el juego y usa tus teclas. ${ayuda}`, 8000);
 }
 
 // ---------- palanca de movimiento ----------
@@ -63,14 +75,42 @@ function moverPalancas() {
   }
 }
 
-// ---------- botones ----------
+// ---------- botones y macros ----------
+const puntosDe = (b) => (b.tipo === 'macro' ? [{ x: b.x, y: b.y }, ...b.puntos] : [{ x: b.x, y: b.y }]);
+
+/** Macro «uno tras otro»: toca cada punto en orden. Una vez empezada, la vuelta se completa aunque sueltes la tecla. */
+async function secuencia(b) {
+  b.corriendo = true; b.viva = true;
+  do {
+    for (const [n, p] of puntosDe(b).entries()) {
+      if (!b.viva) break;
+      tocar(ABAJO, b.id + n, p.x, p.y);
+      await esperar(TOQUE_MS);
+      tocar(ARRIBA, b.id + n, p.x, p.y);
+      await esperar(b.pausa);
+    }
+  } while (b.viva && b.repetir && b.abajo);
+  b.corriendo = false;
+  b.ficha.classList.remove('pulsada');
+}
+
 function boton(codigo, abajo) {
   const b = porTecla.get(codigo);
-  if (!b || b.abajo === abajo) return !!b;
+  if (!b || b.abajo === abajo) return;
   b.abajo = abajo;
-  tocar(abajo ? ABAJO : ARRIBA, b.id, b.x, b.y);
+  if (b.tipo === 'macro' && b.modo === 'secuencia') {
+    if (abajo && !b.corriendo) { b.ficha.classList.add('pulsada'); secuencia(b); }
+    return;
+  }
+  puntosDe(b).forEach((p, n) => tocar(abajo ? ABAJO : ARRIBA, b.id + n, p.x, p.y));
   b.ficha.classList.toggle('pulsada', abajo);
-  return true;
+}
+function soltarBoton(b) {
+  b.viva = false; // corta una secuencia en marcha tras el toque actual
+  if (!b.abajo) return;
+  b.abajo = false;
+  if (!(b.tipo === 'macro' && b.modo === 'secuencia')) puntosDe(b).forEach((p, n) => tocar(ARRIBA, b.id + n, p.x, p.y));
+  b.ficha.classList.remove('pulsada');
 }
 
 // ---------- mira con el mouse ----------
@@ -88,45 +128,97 @@ function moverMira(e) {
   tocar(MOVER, mira.id, mira.px, mira.py);
 }
 
+// ---------- edición en vivo ----------
+const editor = new EditorTeclas({ leer: () => borrador, escribir: (nuevo) => { borrador = nuevo; editor.pintar(); } });
+
+function editar() {
+  if (editando || !perfil) return;
+  if (document.pointerLockElement) document.exitPointerLock();
+  soltarTodo();
+  editando = true; libre = true;
+  borrador = structuredClone(perfil);
+  document.body.classList.add('editando');
+  document.getElementById('barra-titulo').textContent = `Editando «${perfil.nombre}»`;
+  barra.hidden = false; panel.hidden = false;
+  editor.sel = 0; editor.escucha = '';
+  editor.montar(video, panel);
+}
+async function dejarDeEditar(guardar) {
+  if (!editando) return;
+  const nuevo = borrador;
+  editando = false; borrador = null; editor.escucha = '';
+  document.body.classList.remove('editando');
+  barra.hidden = true; panel.hidden = true; panel.textContent = '';
+  // Se vuelve a jugar con lo nuevo al instante; el programa lo guarda y devuelve el perfil ya revisado.
+  montar(guardar ? { ...ultimo, perfil: nuevo } : ultimo);
+  if (guardar) {
+    const r = await window.api.pedir('guardarPerfil', nuevo);
+    decir(r && r.error ? `No se pudo guardar: ${r.error}` : 'Teclas guardadas.', 2500);
+  }
+}
+barra.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-b]');
+  if (!b) return;
+  const orden = b.dataset.b;
+  if (orden === 'toque' || orden === 'macro') editor.anadir(orden);
+  if (orden === 'lado') panel.classList.toggle('izquierda');
+  if (orden === 'guardar') dejarDeEditar(true);
+  if (orden === 'cancelar') dejarDeEditar(false);
+});
+
+// ---------- teclado y mouse ----------
 const enVideo = (e) => [((e.clientX - caja.x) / caja.width) * 100, ((e.clientY - caja.y) / caja.height) * 100];
 
 window.addEventListener('keydown', (e) => {
+  if (editando) {
+    // Editando se puede escribir con normalidad; solo se atienden guardar y cancelar.
+    if (e.code === atajos.editar) { e.preventDefault(); dejarDeEditar(true); }
+    else if (e.code === 'Escape') { e.preventDefault(); dejarDeEditar(false); }
+    return;
+  }
   e.preventDefault();
   if (e.repeat || !perfil) return;
-  if (e.code === 'F10') return window.api.pedir('terminar');
-  if (e.code === 'F1') return document.body.classList.toggle('ocultas');
+  // Los atajos van antes que las teclas del juego.
+  if (e.code === atajos.terminar) return window.api.pedir('terminar');
+  if (e.code === atajos.teclas) return document.body.classList.toggle('ocultas');
+  if (e.code === atajos.editar) return editar();
   if (e.code === perfil.cursor && mira) { if (apuntando) document.exitPointerLock(); else { libre = false; document.body.requestPointerLock(); } return; }
   pulsadas.add(e.code);
   boton(e.code, true);
   moverPalancas();
 });
 window.addEventListener('keyup', (e) => {
+  if (editando) return;
   e.preventDefault();
   pulsadas.delete(e.code);
   boton(e.code, false);
   moverPalancas();
 });
 window.addEventListener('mousedown', (e) => {
+  if (editando || !perfil) return;
   e.preventDefault();
-  if (!perfil) return;
   if (mira && !apuntando && !libre) { document.body.requestPointerLock(); return; }
   if (apuntando) { boton(`Mouse${e.button}`, true); return; }
   if (e.button === 0) { const [x, y] = enVideo(e); cursorAbajo = true; tocar(ABAJO, DEDO_CURSOR, x, y); }
 });
 window.addEventListener('mouseup', (e) => {
+  if (editando) return;
   if (apuntando) { boton(`Mouse${e.button}`, false); return; }
   if (cursorAbajo && e.button === 0) { const [x, y] = enVideo(e); cursorAbajo = false; tocar(ARRIBA, DEDO_CURSOR, x, y); }
 });
 window.addEventListener('mousemove', (e) => {
+  if (editando) return;
   if (apuntando) return moverMira(e);
   if (cursorAbajo) { const [x, y] = enVideo(e); tocar(MOVER, DEDO_CURSOR, x, y); }
 });
-window.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('contextmenu', (e) => { if (!editando) e.preventDefault(); });
 document.addEventListener('pointerlockchange', () => {
   apuntando = document.pointerLockElement === document.body;
   document.body.style.cursor = apuntando ? 'none' : 'default';
-  if (apuntando) empezarMira();
-  else { libre = true; soltarMira(); for (const c of ['Mouse0', 'Mouse1', 'Mouse2', 'Mouse3', 'Mouse4']) boton(c, false); if (perfil) decir(`Cursor libre: haz clic para tocar la pantalla. ${nombreTecla(perfil.cursor)} vuelve a apuntar.`, 3500); }
+  if (apuntando) return empezarMira();
+  libre = true; soltarMira();
+  for (const c of ['Mouse0', 'Mouse1', 'Mouse2', 'Mouse3', 'Mouse4']) boton(c, false);
+  if (perfil && !editando) decir(`Cursor libre: haz clic para tocar la pantalla. ${nombreTecla(perfil.cursor)} vuelve a apuntar.`, 3500);
 });
 window.addEventListener('blur', soltarTodo);
 window.addEventListener('resize', encajar);
@@ -136,6 +228,6 @@ window.api.alJuego((dato) => {
   if (dato.pausa) soltarTodo();
   document.body.classList.toggle('pausa', dato.pausa);
   document.getElementById('pausa').hidden = !dato.pausa;
-  if (!dato.pausa && perfil) decir(mira ? 'Haz clic sobre el juego para apuntar.' : 'Listo: usa tus teclas.', 2500);
+  if (!dato.pausa && perfil && !editando) decir(mira ? 'Haz clic sobre el juego para apuntar.' : 'Listo: usa tus teclas.', 2500);
 });
 }
