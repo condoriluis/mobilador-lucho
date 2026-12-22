@@ -11,7 +11,7 @@ const ABAJO = 0, ARRIBA = 1, MOVER = 2;
 const DEDO_CURSOR = 999999, DEDOS_POR_BOTON = 40, TOQUE_MS = 35;
 let atajos = { teclas: 'F1', editar: 'F2', volver: 'F8', terminar: 'F10' };
 let ultimo = null, perfil = null, tamano = null, caja = { x: 0, y: 0, width: 1, height: 1 };
-let porTecla = new Map(), palancas = [], mira = null, apuntando = false, cursorAbajo = false, relojGuia = 0;
+let porTecla = new Map(), palancas = [], mira = null, apuntando = false, miraPendiente = false, cursorAbajo = false, relojGuia = 0;
 let editando = false, borrador = null;
 const pulsadas = new Set();
 
@@ -179,6 +179,18 @@ barra.addEventListener('click', (e) => {
 });
 
 // ---------- teclado y mouse ----------
+/** Captura el mouse para apuntar. Si el sistema pide antes un clic, se captura con el siguiente. */
+function activarMira() {
+  miraPendiente = false;
+  const pedido = document.body.requestPointerLock();
+  if (pedido && pedido.catch) pedido.catch(() => { miraPendiente = true; decir('Haz un clic sobre el juego para activar la mira.', 4000); });
+}
+/** Un pulso breve, para lo que no se mantiene pulsado (la rueda del mouse). */
+function pulso(codigo) {
+  if (!porTecla.has(codigo)) return;
+  boton(codigo, true);
+  setTimeout(() => boton(codigo, false), 50);
+}
 const enVideo = (e) => [((e.clientX - caja.x) / caja.width) * 100, ((e.clientY - caja.y) / caja.height) * 100];
 
 window.addEventListener('keydown', (e) => {
@@ -195,7 +207,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === atajos.teclas) return document.body.classList.toggle('ocultas');
   if (e.code === atajos.editar) return editar();
   if (e.code === 'F11') return window.api.pedir('ventanaJuego', 'completa');
-  if (e.code === perfil.cursor && mira) { if (apuntando) document.exitPointerLock(); else document.body.requestPointerLock(); return; }
+  if (e.code === perfil.cursor && mira) { if (apuntando) document.exitPointerLock(); else activarMira(); return; }
   pulsadas.add(e.code);
   boton(e.code, true);
   moverPalancas();
@@ -210,12 +222,17 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('mousedown', (e) => {
   if (editando || !perfil || e.target.closest('#marco')) return;
   e.preventDefault();
-  if (apuntando) { boton(`Mouse${e.button}`, true); return; }
-  if (e.button === 0) { const [x, y] = enVideo(e); cursorAbajo = true; tocar(ABAJO, DEDO_CURSOR, x, y); }
+  if (miraPendiente) return activarMira();
+  // Con la mira activa, todos los botones son los que tengas asignados. Con el cursor libre, el clic izquierdo
+  // toca donde apuntas (para los menús) y los demás botones siguen haciendo lo asignado.
+  if (apuntando || e.button !== 0) { boton(`Mouse${e.button}`, true); return; }
+  const [x, y] = enVideo(e); cursorAbajo = true; tocar(ABAJO, DEDO_CURSOR, x, y);
 });
+window.addEventListener('wheel', (e) => { if (!editando && perfil && e.deltaY) pulso(e.deltaY < 0 ? 'WheelUp' : 'WheelDown'); }, { passive: true });
+window.addEventListener('auxclick', (e) => { if (!editando) e.preventDefault(); }); // los laterales no navegan
 window.addEventListener('mouseup', (e) => {
   if (editando) return;
-  if (apuntando) { boton(`Mouse${e.button}`, false); return; }
+  if (apuntando || e.button !== 0) { boton(`Mouse${e.button}`, false); return; }
   if (cursorAbajo && e.button === 0) { const [x, y] = enVideo(e); cursorAbajo = false; tocar(ARRIBA, DEDO_CURSOR, x, y); }
 });
 window.addEventListener('mousemove', (e) => {

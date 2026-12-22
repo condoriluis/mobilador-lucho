@@ -4,7 +4,8 @@ const NOMBRES = { Space: 'Espacio', ShiftLeft: 'Shift', ShiftRight: 'Shift der.'
   Tab: 'Tab', Enter: 'Enter', Backspace: 'Borrar', CapsLock: 'Mayús', Escape: 'Esc', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
   Backquote: 'º', Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Semicolon: 'Ñ', Quote: '´', BracketLeft: '[', BracketRight: ']', Backslash: '\\',
   Insert: 'Insert', Delete: 'Supr', Home: 'Inicio', End: 'Fin', PageUp: 'Re Pág', PageDown: 'Av Pág',
-  Mouse0: 'Clic izq.', Mouse1: 'Rueda', Mouse2: 'Clic der.', Mouse3: 'Lateral 1', Mouse4: 'Lateral 2' };
+  Mouse0: 'Clic izq.', Mouse1: 'Clic rueda', Mouse2: 'Clic der.', Mouse3: 'Lateral 1', Mouse4: 'Lateral 2',
+  WheelUp: 'Rueda arriba', WheelDown: 'Rueda abajo' };
 function nombreTecla(codigo) {
   if (!codigo) return 'Sin tecla';
   if (NOMBRES[codigo]) return NOMBRES[codigo];

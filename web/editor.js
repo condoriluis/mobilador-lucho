@@ -19,6 +19,12 @@ class EditorTeclas {
     this.leer = leer; this.escribir = escribir;
     this.sel = 0; this.escucha = ''; this.arrastre = null; this.escena = null; this.panel = null;
     document.addEventListener('keydown', (e) => this.alTeclear(e), true);
+    // Mientras se espera una tecla también vale cualquier botón del mouse o la rueda.
+    document.addEventListener('mousedown', (e) => this.alPulsarMouse(e), true);
+    document.addEventListener('wheel', (e) => this.alGirarRueda(e), { capture: true, passive: false });
+    document.addEventListener('click', (e) => { if (this.tragarClic) { this.tragarClic = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    document.addEventListener('auxclick', (e) => { if (this.tragarClic) { this.tragarClic = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    document.addEventListener('contextmenu', (e) => { if (this.sinMenu) { this.sinMenu = false; e.preventDefault(); } }, true);
   }
   get ocupado() { return !!this.escucha || !!this.arrastre; }
 
@@ -82,9 +88,9 @@ class EditorTeclas {
   htmlPanel(p) {
     const k = p.teclas[this.sel];
     if (!k) return '<p class="ayuda">Añade un botón para empezar.</p>';
-    const captar = (campo, titulo) => `<button type="button" class="boton capta" data-e="escucha" data-v="${campo}" aria-pressed="${this.escucha === campo}">${titulo}: ${this.escucha === campo ? 'pulsa una tecla…' : escaparHtml(nombreTecla(k[campo]))}</button>`;
+    const captar = (campo, titulo) => `<button type="button" class="boton capta" data-e="escucha" data-v="${campo}" aria-pressed="${this.escucha === campo}">${titulo}: ${this.escucha === campo ? 'pulsa una tecla o un botón del mouse…' : escaparHtml(nombreTecla(k[campo]))}</button>`;
     const rango = (campo, titulo, min, max, paso, u) => `<div class="nombre">${titulo}</div><div class="rango"><input type="range" aria-label="${titulo}" min="${min}" max="${max}" step="${paso}" value="${k[campo]}" data-c="${campo}" data-u="${u}"><output>${k[campo]}${u}</output></div>`;
-    const raton = `<div class="trio">${['Mouse0', 'Mouse2', 'Mouse1'].map((m) => `<button type="button" class="boton" data-e="raton" data-v="${m}">${nombreTecla(m)}</button>`).join('')}</div>`;
+    const raton = '<p class="ayuda">Vale cualquier tecla, botón del mouse (también los laterales) o la rueda. Esc cancela.</p>';
     const usan = (o) => [o.tecla, o.arriba, o.abajo, o.izquierda, o.derecha].filter(Boolean);
     const mias = usan(k), otra = p.teclas.find((o, i) => i !== this.sel && usan(o).some((t) => mias.includes(t)));
     let cuerpo = '';
@@ -113,7 +119,6 @@ class EditorTeclas {
     const { e: orden, v } = b.dataset;
     if (orden === 'escucha') { this.escucha = this.escucha === v ? '' : v; return this.pintar(); }
     this.escucha = '';
-    if (orden === 'raton') this.cambiar((_, k) => { k.tecla = v; });
     if (orden === 'tipo') this.cambiar((_, k) => { k.tipo = v; completarTecla(k); });
     if (orden === 'modo') this.cambiar((_, k) => { k.modo = v; });
     if (orden === 'repetir') this.cambiar((_, k) => { k.repetir = !k.repetir; });
@@ -128,9 +133,24 @@ class EditorTeclas {
   alTeclear(e) {
     if (!this.escucha || !this.panel || !this.panel.isConnected) return;
     e.preventDefault(); e.stopImmediatePropagation();
+    if (e.code === 'Escape' || !TECLA_VALIDA.test(e.code)) { this.escucha = ''; return this.pintar(); }
+    this.captar(e.code);
+  }
+  /** Guarda lo pulsado en el campo que estaba esperando. */
+  captar(codigo) {
     const campo = this.escucha; this.escucha = '';
-    if (e.code === 'Escape' || !TECLA_VALIDA.test(e.code)) return this.pintar();
-    this.cambiar((_, k) => { k[campo] = e.code; });
+    this.cambiar((_, k) => { k[campo] = codigo; });
+  }
+  alPulsarMouse(e) {
+    if (!this.escucha || !this.panel || !this.panel.isConnected) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    this.tragarClic = true; this.sinMenu = e.button === 2; // que este clic no pulse además lo que haya debajo
+    this.captar(`Mouse${e.button}`);
+  }
+  alGirarRueda(e) {
+    if (!this.escucha || !this.panel || !this.panel.isConnected || !e.deltaY) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    this.captar(e.deltaY < 0 ? 'WheelUp' : 'WheelDown');
   }
   alBajar(e) {
     const f = e.target.closest('.ficha');
