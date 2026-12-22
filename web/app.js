@@ -147,7 +147,7 @@ function atajos() {
   const a = A(), p = perfil();
   return `<section class="tarjeta filas">
     <div class="fila"><div class="texto"><div class="nombre">Con mapeo propio</div><div class="ayuda">Pulsa un botón y luego la tecla nueva. Esc cancela.</div></div></div>
-    ${fila('Soltar o capturar el cursor', `Alterna entre apuntar y usar el mouse. Se guarda en el perfil «${esc(p.nombre)}».`, capturar('cursor', 'Tecla'))}
+    ${fila('Activar o soltar la mira', `La partida empieza con el cursor libre, para tocar menús. Esta tecla pasa a apuntar con el mouse y vuelve. Se guarda en el perfil «${esc(p.nombre)}».`, capturar('cursor', 'Tecla'))}
     ${fila('Mostrar u ocultar las teclas', choque(a.atajoTeclas), capturar('atajoTeclas', 'Tecla'))}
     ${fila('Editar las teclas sobre el juego', `Abre el editor en vivo. Púlsala otra vez para guardar. ${choque(a.atajoEditar)}`, capturar('atajoEditar', 'Tecla'))}
     ${fila('Volver al juego', `Funciona desde cualquier ventana. Admite F1 a F24, Insert, Inicio, Fin, Re Pág y Av Pág. ${choque(a.atajoVolver)}`, capturar('atajoVolver', 'Tecla'))}

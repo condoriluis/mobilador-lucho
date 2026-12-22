@@ -88,6 +88,7 @@ async function cuidarSesion() {
 }
 
 // ---------- partida ----------
+const PERMISO_TOQUES = 'Tu celular no deja simular toques. En Opciones de desarrollador activa «Depuración USB (ajustes de seguridad)» y reinicia el celular.';
 function sello() {
   const d = new Date(); const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
@@ -136,6 +137,8 @@ function abrirVideo() {
   const leer = (trozo) => {
     salida = (salida + trozo).slice(-6000);
     for (const linea of String(trozo).split(/\r?\n/)) { const f = leerFps(linea); if (f !== null) sesion.fps = f; }
+    // scrcpy lo dice en cuanto falla el primer clic o tecla: se avisa sin esperar al final de la partida.
+    if (/INJECT_EVENTS|Injecting input events/i.test(String(trozo)) && estado.aviso !== PERMISO_TOQUES) decir(PERMISO_TOQUES);
   };
   proceso.stdout.on('data', leer); proceso.stderr.on('data', leer);
   const fin = (codigo) => {
@@ -215,7 +218,11 @@ async function jugar(silencio = false) {
     if (ajustes.control === 'propio') {
       sesion.tamano = (await adb.tamano(d.serial)) || { ancho: Math.max(d.ancho, d.alto) || 2400, alto: Math.min(d.ancho, d.alto) || 1080 };
       sesion.caja = cajaDelJuego(sesion.tamano);
-      sesion.control = await abrirControl(adb, d.serial, path.join(carpeta, 'scrcpy-server'), paquete.scrcpy.version);
+      sesion.control = await abrirControl(adb, d.serial, path.join(carpeta, 'scrcpy-server'), paquete.scrcpy.version, (motivo) => {
+        if (motivo === 'permiso') return decir(PERMISO_TOQUES);
+        // Sin canal de toques no se puede jugar con mapeo propio: se termina y se explica.
+        if (sesion.activa) terminar().then(() => decir('Se perdió la conexión que envía los toques al celular. Revisa el cable y vuelve a pulsar Jugar.'));
+      });
     }
     Object.assign(sesion, { activa: true, fps: null, serial: d.serial });
     abrirVideo();

@@ -24,7 +24,10 @@ function intentar(puerto) {
   });
 }
 
-async function abrirControl(adb, serial, servidor, version) {
+/**
+ * Abre el canal. `alFallar(motivo)` avisa si el celular rechaza los toques ('permiso') o si el canal se cae ('cerrado').
+ */
+async function abrirControl(adb, serial, servidor, version, alFallar = () => {}) {
   const scid = (1 + Math.floor(Math.random() * 0x7ffffffe)).toString(16).padStart(8, '0');
   // Un archivo por partida: así el borrado de una no pisa el arranque de la siguiente.
   const DESTINO = `/data/local/tmp/luchodev-${scid}.jar`;
@@ -33,9 +36,16 @@ async function abrirControl(adb, serial, servidor, version) {
   await adb.correr(adb.en(serial, 'forward', `tcp:${puerto}`, `localabstract:scrcpy_${scid}`));
   const proceso = spawn(adb.ruta, adb.en(serial, 'shell', `CLASSPATH=${DESTINO}`, 'app_process', '/', 'com.genymobile.scrcpy.Server', version,
     `scid=${scid}`, 'log_level=warn', 'video=false', 'audio=false', 'control=true', 'tunnel_forward=true', 'cleanup=false',
-    'send_device_meta=false', 'send_dummy_byte=true', 'power_on=false', 'clipboard_autosync=false'), { windowsHide: true, stdio: 'ignore' });
-  let enchufe = null;
+    'send_device_meta=false', 'send_dummy_byte=true', 'power_on=false', 'clipboard_autosync=false'), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  let enchufe = null, cerrado = false, avisado = false;
+  // El servidor escribe aquí sus errores. El más común: el celular no deja simular toques.
+  const leer = (trozo) => {
+    if (!avisado && /INJECT_EVENTS|Injecting input events/i.test(String(trozo))) { avisado = true; alFallar('permiso'); }
+  };
+  proceso.stdout.on('data', leer); proceso.stderr.on('data', leer);
+  proceso.on('exit', () => { if (!cerrado) alFallar('cerrado'); });
   const cerrar = () => {
+    cerrado = true;
     if (enchufe) enchufe.destroy();
     enchufe = null;
     proceso.kill();

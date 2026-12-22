@@ -10,7 +10,7 @@ const ABAJO = 0, ARRIBA = 1, MOVER = 2;
 const DEDO_CURSOR = 999999, DEDOS_POR_BOTON = 40, TOQUE_MS = 35;
 let atajos = { teclas: 'F1', editar: 'F2', volver: 'F8', terminar: 'F10' };
 let ultimo = null, perfil = null, tamano = null, caja = { x: 0, y: 0, width: 1, height: 1 };
-let porTecla = new Map(), palancas = [], mira = null, apuntando = false, libre = false, cursorAbajo = false, relojGuia = 0;
+let porTecla = new Map(), palancas = [], mira = null, apuntando = false, cursorAbajo = false, relojGuia = 0;
 let editando = false, borrador = null;
 const pulsadas = new Set();
 
@@ -57,7 +57,8 @@ function montar(dato) {
   });
   if (document.pointerLockElement && !mira) document.exitPointerLock();
   const ayuda = `${nombreTecla(atajos.editar)} edita las teclas. ${nombreTecla(atajos.teclas)} las muestra. ${nombreTecla(atajos.volver)} vuelve al juego. ${nombreTecla(atajos.terminar)} termina.`;
-  decir(mira ? `Haz clic sobre el juego para apuntar con el mouse. ${nombreTecla(perfil.cursor)} lo suelta. ${ayuda}` : `Haz clic sobre el juego y usa tus teclas. ${ayuda}`, 8000);
+  // Como en otros emuladores, se empieza con el cursor libre para moverse por los menús; la mira se activa con su tecla.
+  decir(mira ? `Tus clics tocan la pantalla. ${nombreTecla(perfil.cursor)} activa la mira con el mouse. ${ayuda}` : `Tus clics tocan la pantalla y tus teclas ya funcionan. ${ayuda}`, 9000);
 }
 
 // ---------- palanca de movimiento ----------
@@ -135,7 +136,7 @@ function editar() {
   if (editando || !perfil) return;
   if (document.pointerLockElement) document.exitPointerLock();
   soltarTodo();
-  editando = true; libre = true;
+  editando = true;
   borrador = structuredClone(perfil);
   document.body.classList.add('editando');
   document.getElementById('barra-titulo').textContent = `Editando «${perfil.nombre}»`;
@@ -182,7 +183,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === atajos.terminar) return window.api.pedir('terminar');
   if (e.code === atajos.teclas) return document.body.classList.toggle('ocultas');
   if (e.code === atajos.editar) return editar();
-  if (e.code === perfil.cursor && mira) { if (apuntando) document.exitPointerLock(); else { libre = false; document.body.requestPointerLock(); } return; }
+  if (e.code === perfil.cursor && mira) { if (apuntando) document.exitPointerLock(); else document.body.requestPointerLock(); return; }
   pulsadas.add(e.code);
   boton(e.code, true);
   moverPalancas();
@@ -197,7 +198,6 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('mousedown', (e) => {
   if (editando || !perfil) return;
   e.preventDefault();
-  if (mira && !apuntando && !libre) { document.body.requestPointerLock(); return; }
   if (apuntando) { boton(`Mouse${e.button}`, true); return; }
   if (e.button === 0) { const [x, y] = enVideo(e); cursorAbajo = true; tocar(ABAJO, DEDO_CURSOR, x, y); }
 });
@@ -215,10 +215,11 @@ window.addEventListener('contextmenu', (e) => { if (!editando) e.preventDefault(
 document.addEventListener('pointerlockchange', () => {
   apuntando = document.pointerLockElement === document.body;
   document.body.style.cursor = apuntando ? 'none' : 'default';
-  if (apuntando) return empezarMira();
-  libre = true; soltarMira();
+  // Cada vez que el mouse queda capturado se recuerda cómo recuperarlo.
+  if (apuntando) { if (perfil) decir(`Apuntando. ${nombreTecla(perfil.cursor)} o Esc muestran el cursor.`, 4000); return empezarMira(); }
+  soltarMira();
   for (const c of ['Mouse0', 'Mouse1', 'Mouse2', 'Mouse3', 'Mouse4']) boton(c, false);
-  if (perfil && !editando) decir(`Cursor libre: haz clic para tocar la pantalla. ${nombreTecla(perfil.cursor)} vuelve a apuntar.`, 3500);
+  if (perfil && !editando) decir(`Cursor libre: tus clics tocan la pantalla. ${nombreTecla(perfil.cursor)} vuelve a la mira.`, 3500);
 });
 window.addEventListener('blur', soltarTodo);
 window.addEventListener('resize', encajar);
@@ -228,6 +229,6 @@ window.api.alJuego((dato) => {
   if (dato.pausa) soltarTodo();
   document.body.classList.toggle('pausa', dato.pausa);
   document.getElementById('pausa').hidden = !dato.pausa;
-  if (!dato.pausa && perfil && !editando) decir(mira ? 'Haz clic sobre el juego para apuntar.' : 'Listo: usa tus teclas.', 2500);
+  if (!dato.pausa && perfil && !editando) decir(mira ? `De vuelta en el juego. ${nombreTecla(perfil.cursor)} activa la mira.` : 'De vuelta en el juego.', 2500);
 });
 }
