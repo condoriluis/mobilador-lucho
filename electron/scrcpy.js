@@ -1,0 +1,73 @@
+'use strict';
+// Traduce los ajustes a los argumentos de scrcpy y lee lo que scrcpy escribe.
+
+/** Argumentos de scrcpy para una partida. `rect` (píxeles) fija la ventana cuando el mapeo es propio. */
+function argumentos(a, { serial, sdk = 0, grabarEn = '', rect = null }) {
+  const r = [`--serial=${serial}`, '--window-title=luchodev', '--print-fps', '--disable-screensaver',
+    `--video-codec=${a.codec}`, `--video-bit-rate=${a.bitrate}M`, `--max-fps=${a.fps}`];
+  if (a.tam !== '0') r.push(`--max-size=${a.tam}`);
+  if (a.espera !== '0') r.push(`--video-buffer=${a.espera}`);
+  if (!a.gpu) r.push('--hwdec=disabled');
+  if (rect) {
+    r.push('--window-borderless', `--window-x=${rect.x}`, `--window-y=${rect.y}`, `--window-width=${rect.width}`, `--window-height=${rect.height}`);
+  } else {
+    if (a.ajuste === 'stretched') r.push('--render-fit=stretched', '--no-window-aspect-ratio-lock');
+    if (a.ventana === 'sinbordes') r.push('--window-borderless');
+    if (a.ventana === 'completa') r.push('--fullscreen');
+    if (a.encima) r.push('--always-on-top');
+  }
+  if (a.pantallaOff) r.push('--turn-screen-off');
+  if (a.despierto) r.push('--stay-awake');
+  if (!a.audio || (sdk && sdk < 30)) r.push('--no-audio');
+  else {
+    r.push(`--audio-codec=${a.acodec}`, `--audio-buffer=${a.aespera}`);
+    if (a.acodec === 'opus' || a.acodec === 'aac') r.push(`--audio-bit-rate=${a.abitrate}K`);
+    if (a.duplicar && sdk >= 33) r.push('--audio-dup');
+  }
+  if (a.control === 'app') r.push('--keyboard=uhid', '--mouse=uhid');
+  // Con el mapeo propio, el teclado y el mouse los atiende la capa de luchodev, no scrcpy.
+  if (a.control === 'propio') r.push('--keyboard=disabled', '--mouse=disabled');
+  if (a.mando) r.push('--gamepad=uhid');
+  if (grabarEn) r.push(`--record=${grabarEn}`);
+  return r;
+}
+
+/** FPS de una línea como «INFO: 59 fps». */
+function leerFps(linea) {
+  const m = /(\d+) fps/.exec(linea);
+  return m ? Number(m[1]) : null;
+}
+
+/** Explica en español el error más común que haya en la salida de scrcpy. */
+function explicar(salida) {
+  const s = salida.toLowerCase();
+  if (s.includes('unauthorized')) return 'Acepta el permiso de depuración USB en la pantalla del celular.';
+  if (s.includes('inject_events') || s.includes('injecting input events')) return 'Activa «Depuración USB (ajustes de seguridad)» en las opciones de desarrollador y reinicia el celular.';
+  if (s.includes('uhid')) return 'Este celular no admite el teclado y mouse físicos. Prueba con «Mapeo propio».';
+  if (s.includes('could not find any adb device') || s.includes('device not found')) return 'No se encontró el celular. Revisa el cable.';
+  if (s.includes('encoder') || s.includes('codec')) return 'El celular no admite ese códec o esa calidad. Prueba con H.264 y menos FPS.';
+  if (s.includes('more than one device')) return 'Hay varios celulares conectados. Elige uno en Celulares.';
+  const error = salida.split(/\r?\n/).filter((l) => l.startsWith('ERROR')).pop();
+  return error ? `No se pudo iniciar: ${error.replace(/^ERROR:\s*/, '').slice(0, 160)}` : 'La conexión con el celular se cerró.';
+}
+
+/** Rectángulo del video dentro de una caja, conservando la proporción. */
+function encajar(caja, ancho, alto) {
+  if (!ancho || !alto) return { x: 0, y: 0, width: caja.width, height: caja.height };
+  const e = Math.min(caja.width / ancho, caja.height / alto);
+  const width = Math.round(ancho * e), height = Math.round(alto * e);
+  return { x: Math.round((caja.width - width) / 2), y: Math.round((caja.height - height) / 2), width, height };
+}
+
+/** Mensaje de toque del protocolo de control de scrcpy (32 bytes). */
+function toque(accion, id, x, y, ancho, alto) {
+  const b = Buffer.alloc(32);
+  b[0] = 2; b[1] = accion;
+  b.writeBigUInt64BE(BigInt(id), 2);
+  b.writeInt32BE(Math.round(x), 10); b.writeInt32BE(Math.round(y), 14);
+  b.writeUInt16BE(ancho & 0xffff, 18); b.writeUInt16BE(alto & 0xffff, 20);
+  b.writeUInt16BE(accion === 1 ? 0 : 0xffff, 22);
+  return b;
+}
+
+module.exports = { argumentos, leerFps, explicar, encajar, toque };

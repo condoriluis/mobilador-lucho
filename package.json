@@ -1,0 +1,54 @@
+{
+  "name": "luchodev",
+  "version": "0.1.0",
+  "description": "Juega en tu PC los juegos de tu celular Android, con teclado y mouse.",
+  "author": "luchodev",
+  "private": true,
+  "main": "electron/main.js",
+  "scrcpy": {
+    "version": "5.2",
+    "sha256": "f5f70ed1f7fa09577f1b6d79743623bfd52f325c5e4d3c37eec6771d8234e0fa"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "scrcpy": "node scripts/descargar-scrcpy.mjs",
+    "instalador": "node scripts/instalador.mjs"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.15.3",
+    "resedit": "^1.7.2"
+  },
+  "build": {
+    "appId": "dev.luchodev.mobilador",
+    "productName": "luchodev",
+    "copyright": "luchodev",
+    "files": [
+      "electron/**",
+      "web/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/scrcpy",
+        "to": "scrcpy"
+      },
+      {
+        "from": "AVISOS.md",
+        "to": "AVISOS.md"
+      }
+    ],
+    "afterPack": "scripts/despues-de-empaquetar.js",
+    "win": {
+      "target": "dir",
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "electronLanguages": [
+      "es",
+      "es-419",
+      "en-US"
+    ]
+  }
+}

@@ -1,0 +1,69 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { sanear, MODOS, modoActual } = require('../electron/ajustes');
+const { argumentos, leerFps, explicar, encajar, toque } = require('../electron/scrcpy');
+const adb = require('../electron/adb');
+
+test('los ajustes inválidos vuelven a su valor por defecto', () => {
+  const a = sanear({ fps: '999', bitrate: 500, audio: 'sí', control: 'rm -rf', perfiles: 'x', serial: 'a\u0000b' });
+  assert.equal(a.fps, '60'); assert.equal(a.bitrate, 30); assert.equal(a.audio, true); assert.equal(a.control, 'app');
+  assert.equal(a.serial, 'ab'); assert.equal(a.perfiles.length, 1);
+});
+test('un cambio parcial conserva el resto', () => {
+  const a = sanear({ fps: '90' }, sanear({ tam: '1024' }));
+  assert.equal(a.tam, '1024'); assert.equal(a.fps, '90');
+});
+test('las teclas de un perfil se sanean', () => {
+  const a = sanear({ perfiles: [{ nombre: 'P', teclas: [{ tipo: 'toque', tecla: '; rm', x: 500, y: -3 }, { tipo: 'otro' }, { tipo: 'mira', sx: 900 }] }] });
+  assert.deepEqual(a.perfiles[0].teclas.map((k) => k.tipo), ['toque', 'mira']);
+  assert.equal(a.perfiles[0].teclas[0].tecla, ''); assert.equal(a.perfiles[0].teclas[0].x, 100); assert.equal(a.perfiles[0].teclas[1].sx, 100);
+});
+test('cada modo se reconoce', () => {
+  for (const m of Object.keys(MODOS)) assert.equal(modoActual(sanear(MODOS[m])), m);
+});
+test('argumentos para la app de teclas', () => {
+  const r = argumentos(sanear({}), { serial: 'ABC', sdk: 34 });
+  for (const x of ['--serial=ABC', '--max-size=1280', '--max-fps=60', '--video-codec=h264', '--video-bit-rate=8M', '--keyboard=uhid', '--mouse=uhid', '--turn-screen-off', '--stay-awake', '--audio-codec=opus', '--audio-bit-rate=128K']) assert.ok(r.includes(x), x);
+  assert.ok(!r.some((x) => x.startsWith('--record') || x.startsWith('--video-buffer') || x === '--no-audio'));
+});
+test('argumentos según el celular y el modo de control', () => {
+  assert.ok(argumentos(sanear({}), { serial: 'A', sdk: 29 }).includes('--no-audio'));
+  assert.ok(!argumentos(sanear({ duplicar: true }), { serial: 'A', sdk: 31 }).includes('--audio-dup'));
+  assert.ok(argumentos(sanear({ duplicar: true }), { serial: 'A', sdk: 33 }).includes('--audio-dup'));
+  const propio = argumentos(sanear({ control: 'propio', ventana: 'completa', tam: '0', mando: true }), { serial: 'A', rect: { x: 1, y: 2, width: 30, height: 40 }, grabarEn: 'C:\\v\\p.mkv' });
+  for (const x of ['--window-borderless', '--window-x=1', '--window-height=40', '--gamepad=uhid', '--record=C:\\v\\p.mkv']) assert.ok(propio.includes(x), x);
+  assert.ok(propio.includes('--keyboard=disabled') && propio.includes('--mouse=disabled'));
+  assert.ok(!propio.some((x) => x === '--keyboard=uhid' || x === '--fullscreen' || x.startsWith('--max-size')));
+});
+test('lectura de la salida de scrcpy', () => {
+  assert.equal(leerFps('INFO: 59 fps'), 59); assert.equal(leerFps('INFO: Renderer: direct3d'), null);
+  assert.match(explicar('ERROR: Device is unauthorized'), /permiso/);
+  assert.match(explicar('ERROR: algo raro'), /algo raro/);
+});
+test('el video se encaja con su proporción', () => {
+  assert.deepEqual(encajar({ width: 1920, height: 1080 }, 2400, 1080), { x: 0, y: 108, width: 1920, height: 864 });
+  assert.deepEqual(encajar({ width: 1000, height: 1000 }, 1080, 2400), { x: 275, y: 0, width: 450, height: 1000 });
+});
+test('mensaje de toque de 32 bytes', () => {
+  const b = toque(0, 7, 1200, 540, 2400, 1080);
+  assert.equal(b.length, 32); assert.equal(b[0], 2); assert.equal(b[1], 0);
+  assert.equal(b.readBigUInt64BE(2), 7n); assert.equal(b.readInt32BE(10), 1200); assert.equal(b.readInt32BE(14), 540);
+  assert.equal(b.readUInt16BE(18), 2400); assert.equal(b.readUInt16BE(22), 0xffff);
+  assert.equal(toque(1, 7, 0, 0, 1, 1).readUInt16BE(22), 0);
+});
+test('lectura de ADB', () => {
+  const lista = adb.leerDispositivos('List of devices attached\nR58M12ABC\tdevice product:x model:SM_A525M device:a transport_id:1\n192.168.1.20:5555\tdevice model:Pixel_7\nXYZ\tunauthorized transport_id:3\n\n');
+  assert.deepEqual(lista.map((d) => [d.serial, d.estado, d.wifi]), [['R58M12ABC', 'listo', false], ['192.168.1.20:5555', 'listo', true], ['XYZ', 'permiso', false]]);
+  assert.equal(lista[0].modelo, 'SM A525M');
+  assert.deepEqual(adb.leerBateria('  level: 78\n  temperature: 371\n'), { nivel: 78, temp: 37.1 });
+  assert.deepEqual(adb.leerInfo('samsung\nSM-A525M\n14\n34\nPhysical size: 1080x2400\n'), { marca: 'samsung', modelo: 'SM-A525M', android: '14', sdk: 34, ancho: 1080, alto: 2400 });
+  assert.deepEqual(adb.leerTamano('  init=1080x2400 440dpi cur=2400x1080 app=2400x1080'), { ancho: 2400, alto: 1080 });
+  assert.equal(adb.leerIp('    inet 192.168.1.33/24 brd 192.168.1.255 scope global wlan0'), '192.168.1.33');
+  assert.deepEqual(adb.leerApps('package:com.zjx.ztezscreenshot\npackage:com.k2er.app\npackage:com.x\n').map((a) => a.id), ['k2er', 'gg']);
+});
+test('direcciones para Wi-Fi', () => {
+  assert.equal(adb.ipValida('192.168.1.20'), '192.168.1.20:5555');
+  assert.equal(adb.ipValida(' 10.0.0.5:4444 '), '10.0.0.5:4444');
+  for (const mala of ['300.1.1.1', '1.2.3', 'a.b.c.d', '1.2.3.4; rm', '1.2.3.4:99999', '']) assert.equal(adb.ipValida(mala), '', mala);
+});

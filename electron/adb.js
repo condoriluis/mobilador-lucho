@@ -1,0 +1,78 @@
+'use strict';
+// Todo lo que se le pide al celular por ADB. Los comandos son fijos: nada de lo que escribe la persona llega a una shell.
+const { execFile } = require('node:child_process');
+
+const SERIAL = /^[A-Za-z0-9._:\-\[\]]{1,80}$/;
+const esWifi = (serial) => /:\d+$/.test(serial) || serial.includes('._adb');
+
+function leerDispositivos(salida) {
+  return salida.split(/\r?\n/).slice(1).map((l) => /^(\S+)\s+(device|unauthorized|offline|authorizing|no permissions)\b(.*)$/.exec(l.trim()))
+    .filter((m) => m && SERIAL.test(m[1]))
+    .map((m) => ({ serial: m[1], estado: m[2] === 'device' ? 'listo' : m[2] === 'unauthorized' || m[2] === 'authorizing' ? 'permiso' : 'apagado',
+      modelo: (/model:(\S+)/.exec(m[3]) || [])[1]?.replace(/_/g, ' ') || '', wifi: esWifi(m[1]) }));
+}
+
+function leerBateria(salida) {
+  const n = (k) => { const m = new RegExp(`^\\s*${k}:\\s*(-?\\d+)`, 'm').exec(salida); return m ? Number(m[1]) : null; };
+  const t = n('temperature');
+  return { nivel: n('level'), temp: t === null ? null : Math.round(t) / 10 };
+}
+
+function leerInfo(salida) {
+  const l = salida.split(/\r?\n/).map((x) => x.trim());
+  const m = /(\d+)x(\d+)/.exec(l.slice(4).join(' ')) || [];
+  return { marca: l[0] || '', modelo: l[1] || '', android: l[2] || '', sdk: Number(l[3]) || 0, ancho: Number(m[1]) || 0, alto: Number(m[2]) || 0 };
+}
+
+function leerTamano(salida) {
+  const m = /cur=(\d+)x(\d+)/.exec(salida);
+  return m ? { ancho: Number(m[1]), alto: Number(m[2]) } : null;
+}
+
+function leerIp(salida) {
+  const m = /inet (\d{1,3}(?:\.\d{1,3}){3})\//.exec(salida);
+  return m ? m[1] : '';
+}
+
+/** Dirección IPv4 con puerto opcional, o cadena vacía si no vale. */
+function ipValida(v) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?$/.exec(String(v).trim());
+  if (!m || m.slice(1, 5).some((o) => Number(o) > 255) || (m[5] && (Number(m[5]) < 1 || Number(m[5]) > 65535))) return '';
+  return `${m.slice(1, 5).map(Number).join('.')}:${m[5] || 5555}`;
+}
+
+const APPS = [
+  { id: 'k2er', nombre: 'K2er', patron: /k2er/i },
+  { id: 'gg', nombre: 'GG Mouse Pro', patron: /zjx\.ztez|ggmouse|gg\.mouse/i },
+];
+
+function leerApps(salida) {
+  const paquetes = salida.split(/\r?\n/).map((l) => l.replace(/^package:/, '').trim()).filter((p) => /^[A-Za-z0-9._]+$/.test(p));
+  return APPS.map((a) => ({ id: a.id, nombre: a.nombre, paquete: paquetes.find((p) => a.patron.test(p)) || '' })).filter((a) => a.paquete);
+}
+
+function crearAdb(ruta) {
+  const correr = (args, { binario = false, espera = 8000 } = {}) => new Promise((ok, mal) => {
+    execFile(ruta, args, { timeout: espera, windowsHide: true, maxBuffer: 64 * 1024 * 1024, encoding: binario ? 'buffer' : 'utf8' },
+      (e, salida, error) => (e ? mal(new Error(String(error || e.message).trim().slice(0, 300))) : ok(salida)));
+  });
+  const en = (serial, ...args) => { if (!SERIAL.test(serial)) throw new Error('Celular no válido'); return ['-s', serial, ...args]; };
+  return {
+    ruta, correr, en,
+    dispositivos: async () => leerDispositivos(await correr(['devices', '-l'], { espera: 15000 })),
+    info: async (s) => leerInfo(await correr(en(s, 'shell', 'getprop ro.product.manufacturer; getprop ro.product.model; getprop ro.build.version.release; getprop ro.build.version.sdk; wm size'))),
+    bateria: async (s) => leerBateria(await correr(en(s, 'shell', 'dumpsys', 'battery'))),
+    tamano: async (s) => leerTamano(await correr(en(s, 'shell', 'dumpsys window displays | grep -m1 cur='))),
+    apps: async (s) => leerApps(await correr(en(s, 'shell', 'pm', 'list', 'packages'))),
+    abrir: (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) throw new Error('App no válida'); return correr(en(s, 'shell', 'monkey', '-p', paquete, '-c', 'android.intent.category.LAUNCHER', '1')); },
+    tecla: (s, codigo) => correr(en(s, 'shell', 'input', 'keyevent', String(Number(codigo)))),
+    captura: (s) => correr(en(s, 'exec-out', 'screencap', '-p'), { binario: true, espera: 15000 }),
+    ip: async (s) => leerIp(await correr(en(s, 'shell', 'ip', '-f', 'inet', 'addr', 'show', 'wlan0'))),
+    aWifi: (s) => correr(en(s, 'tcpip', '5555'), { espera: 15000 }),
+    conectar: (destino) => correr(['connect', destino], { espera: 15000 }),
+    desconectar: (destino) => correr(['disconnect', destino]),
+    apagar: () => correr(['kill-server']).catch(() => {}),
+  };
+}
+
+module.exports = { crearAdb, leerDispositivos, leerBateria, leerInfo, leerTamano, leerIp, leerApps, ipValida, SERIAL };

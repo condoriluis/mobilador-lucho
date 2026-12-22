@@ -1,0 +1,108 @@
+'use strict';
+// Ajustes de la app: valores por defecto, modos y saneado de todo lo que llega de la interfaz o del disco.
+
+const ESQUEMA = {
+  serial: { t: 'texto', max: 80, def: '' },
+  tam: { t: 'lista', v: ['800', '1024', '1280', '1600', '1920', '0'], def: '1280' },
+  fps: { t: 'lista', v: ['30', '45', '60', '90', '120'], def: '60' },
+  codec: { t: 'lista', v: ['h264', 'h265', 'av1'], def: 'h264' },
+  bitrate: { t: 'entero', min: 2, max: 30, def: 8 },
+  ajuste: { t: 'lista', v: ['letterbox', 'stretched'], def: 'letterbox' },
+  ventana: { t: 'lista', v: ['normal', 'sinbordes', 'completa'], def: 'normal' },
+  encima: { t: 'bool', def: false },
+  espera: { t: 'lista', v: ['0', '20', '50'], def: '0' },
+  gpu: { t: 'bool', def: true },
+  pantallaOff: { t: 'bool', def: true },
+  despierto: { t: 'bool', def: true },
+  aviso: { t: 'entero', min: 38, max: 48, def: 42 },
+  auto: { t: 'bool', def: true },
+  audio: { t: 'bool', def: true },
+  duplicar: { t: 'bool', def: false },
+  acodec: { t: 'lista', v: ['opus', 'aac', 'flac', 'raw'], def: 'opus' },
+  abitrate: { t: 'lista', v: ['64', '128', '192', '256'], def: '128' },
+  aespera: { t: 'entero', min: 20, max: 200, def: 50 },
+  control: { t: 'lista', v: ['app', 'propio', 'directo'], def: 'app' },
+  mando: { t: 'bool', def: false },
+  grabar: { t: 'bool', def: false },
+  verTeclas: { t: 'bool', def: true },
+  perfil: { t: 'entero', min: 0, max: 499, def: 0 },
+};
+
+const MODOS = {
+  frio: { tam: '1024', fps: '45', codec: 'h264', bitrate: 4, espera: '0', aespera: 50, pantallaOff: true },
+  medio: { tam: '1280', fps: '60', codec: 'h264', bitrate: 8, espera: '0', aespera: 50, pantallaOff: true },
+  rapido: { tam: '1024', fps: '90', codec: 'h264', bitrate: 8, espera: '0', aespera: 30, pantallaOff: true },
+  maximo: { tam: '0', fps: '120', codec: 'h265', bitrate: 20, espera: '0', aespera: 50, pantallaOff: false },
+};
+
+// Código de tecla como lo da el navegador (KeyW, Space, ShiftLeft) o un botón del mouse (Mouse0..Mouse4).
+const TECLA = /^[A-Za-z0-9]{1,24}$/;
+const TIPOS = ['toque', 'palanca', 'mira'];
+
+function perfilInicial() {
+  const t = (nombre, tecla, x, y) => ({ tipo: 'toque', nombre, tecla, x, y });
+  return {
+    nombre: 'Disparos',
+    cursor: 'AltLeft',
+    teclas: [
+      { tipo: 'palanca', nombre: 'Moverse', x: 15, y: 70, radio: 11, arriba: 'KeyW', abajo: 'KeyS', izquierda: 'KeyA', derecha: 'KeyD' },
+      { tipo: 'mira', nombre: 'Apuntar', x: 64, y: 40, sx: 50, sy: 45 },
+      t('Disparar', 'Mouse0', 82, 68), t('Mira', 'Mouse2', 93, 42), t('Saltar', 'Space', 94, 60),
+      t('Agacharse', 'KeyC', 90, 86), t('Acostarse', 'KeyZ', 80, 89), t('Recargar', 'KeyR', 73, 80),
+      t('Arma 1', 'Digit1', 43, 90), t('Arma 2', 'Digit2', 51, 90), t('Granada', 'KeyG', 61, 90),
+      t('Botiquín', 'Digit4', 33, 90), t('Recoger', 'KeyF', 64, 58), t('Mochila', 'Tab', 6, 34),
+      t('Correr', 'ShiftLeft', 15, 40),
+    ],
+  };
+}
+
+const num = (v, min, max, def) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Number(v))) : def);
+const texto = (v, max, def) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, '').slice(0, max) : def);
+const tecla = (v, def) => (typeof v === 'string' && TECLA.test(v) ? v : def);
+
+function sanearTecla(k) {
+  if (!k || typeof k !== 'object' || !TIPOS.includes(k.tipo)) return null;
+  const r = { tipo: k.tipo, nombre: texto(k.nombre, 40, 'Botón') || 'Botón', x: num(k.x, 0, 100, 50), y: num(k.y, 0, 100, 50) };
+  if (k.tipo === 'toque') r.tecla = tecla(k.tecla, '');
+  if (k.tipo === 'palanca') {
+    r.radio = num(k.radio, 3, 30, 11);
+    r.arriba = tecla(k.arriba, 'KeyW'); r.abajo = tecla(k.abajo, 'KeyS');
+    r.izquierda = tecla(k.izquierda, 'KeyA'); r.derecha = tecla(k.derecha, 'KeyD');
+  }
+  if (k.tipo === 'mira') { r.sx = num(k.sx, 1, 100, 50); r.sy = num(k.sy, 1, 100, 45); }
+  return r;
+}
+
+function sanearPerfiles(lista) {
+  const r = (Array.isArray(lista) ? lista : []).slice(0, 500).map((p) => {
+    if (!p || typeof p !== 'object') return null;
+    return {
+      nombre: texto(p.nombre, 40, 'Perfil') || 'Perfil',
+      cursor: tecla(p.cursor, 'AltLeft'),
+      teclas: (Array.isArray(p.teclas) ? p.teclas : []).slice(0, 2000).map(sanearTecla).filter(Boolean),
+    };
+  }).filter(Boolean);
+  return r.length ? r : [perfilInicial()];
+}
+
+/** Devuelve unos ajustes completos y válidos a partir de cualquier cosa. */
+function sanear(crudo, base) {
+  const a = { ...(base || {}) };
+  const c = crudo && typeof crudo === 'object' ? crudo : {};
+  for (const [k, e] of Object.entries(ESQUEMA)) {
+    const v = k in c ? c[k] : a[k];
+    if (e.t === 'bool') a[k] = typeof v === 'boolean' ? v : e.def;
+    else if (e.t === 'lista') a[k] = e.v.includes(v) ? v : e.def;
+    else if (e.t === 'entero') a[k] = Math.round(num(v, e.min, e.max, e.def));
+    else a[k] = texto(v, e.max, e.def);
+  }
+  a.perfiles = sanearPerfiles('perfiles' in c ? c.perfiles : a.perfiles);
+  if (a.perfil >= a.perfiles.length) a.perfil = 0;
+  return a;
+}
+
+function modoActual(a) {
+  return Object.keys(MODOS).find((m) => Object.keys(MODOS[m]).every((k) => MODOS[m][k] === a[k])) || '';
+}
+
+module.exports = { sanear, MODOS, modoActual, perfilInicial, ESQUEMA };
