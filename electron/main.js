@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, shell, Menu, screen, globalShortcut } = req
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn, execFile } = require('node:child_process');
-const { sanear, MODOS, modoActual } = require('./ajustes');
+const { sanear, MODOS, modoActual, CENTRADA } = require('./ajustes');
 const { crearAdb, ipValida, SERIAL } = require('./adb');
 const { argumentos, leerFps, explicar, encajar, lineaCmd } = require('./scrcpy');
 const { abrirControl } = require('./control');
@@ -104,14 +104,25 @@ function carpetaDe(tipo) {
 // scrcpy mide su ventana en píxeles reales; Electron, en puntos que dependen de la escala de Windows.
 const aPixeles = (r) => (process.platform === 'win32' ? screen.dipToScreenRect(null, r) : r);
 
-/** Caja de la ventana del juego (en puntos de pantalla) cuando el mapeo es propio. */
+// Con mapeo propio el juego se ve como una sola ventana: arriba, una barra de título de Mobilador USB (parte de la
+// capa) para moverla, cambiarle el tamaño o cerrarla; debajo, el video de scrcpy, sin bordes.
+const MARCO = 34;
+const entre = (v, min, max) => Math.min(Math.max(v, min), Math.max(min, max));
+
+/** Caja del video del juego (en puntos de pantalla) cuando el mapeo es propio. */
 function cajaDelJuego(tam) {
-  const pantalla = screen.getDisplayMatching(ventana && !ventana.isDestroyed() ? ventana.getBounds() : screen.getPrimaryDisplay().bounds);
+  const movida = ajustes.juegoX !== CENTRADA && ajustes.juegoY !== CENTRADA;
+  const pantalla = movida ? screen.getDisplayNearestPoint({ x: ajustes.juegoX, y: ajustes.juegoY })
+    : screen.getDisplayMatching(ventana && !ventana.isDestroyed() ? ventana.getBounds() : screen.getPrimaryDisplay().bounds);
   if (ajustes.ventana === 'completa') return { ...pantalla.bounds, completa: true };
-  const zona = pantalla.workArea;
-  const v = encajar({ width: Math.round(zona.width * 0.9), height: Math.round(zona.height * 0.9) }, tam.ancho, tam.alto);
-  return { x: zona.x + Math.round((zona.width - v.width) / 2), y: zona.y + Math.round((zona.height - v.height) / 2), width: v.width, height: v.height, completa: false };
+  const zona = pantalla.workArea, pct = ajustes.juegoPct / 100;
+  const v = encajar({ width: Math.round(zona.width * pct), height: Math.round((zona.height - MARCO) * pct) }, tam.ancho, tam.alto);
+  const cx = movida ? ajustes.juegoX : zona.x + zona.width / 2, cy = movida ? ajustes.juegoY : zona.y + (zona.height + MARCO) / 2;
+  return { x: Math.round(entre(cx - v.width / 2, zona.x, zona.x + zona.width - v.width)), y: Math.round(entre(cy - v.height / 2, zona.y + MARCO, zona.y + zona.height - v.height)),
+    width: v.width, height: v.height, completa: false };
 }
+/** Lugar de la capa: la caja del video más la barra de título encima (a pantalla completa no hay barra). */
+const lugarDeCapa = (c) => (c.completa ? limites(c) : { x: c.x, y: c.y - MARCO, width: c.width, height: c.height + MARCO });
 const limites = (c) => ({ x: c.x, y: c.y, width: c.width, height: c.height });
 
 function lanzarScrcpy(args, opciones) {
@@ -170,6 +181,7 @@ function cerrarVideo() {
 function avisarCapa() {
   if (!capa || capa.isDestroyed()) return;
   capa.webContents.send('juego', { tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], verTeclas: ajustes.verTeclas,
+    marco: sesion.caja && !sesion.caja.completa ? MARCO : 0, opacidad: ajustes.opacidad,
     atajos: { teclas: ajustes.atajoTeclas, editar: ajustes.atajoEditar, volver: ajustes.atajoVolver, terminar: ajustes.atajoTerminar } });
 }
 /** El atajo de «Volver al juego» funciona aunque el teclado esté en otra ventana. Solo existe durante la partida. */
@@ -195,7 +207,7 @@ function volverAlJuego() {
 }
 
 function abrirCapa() {
-  capa = new BrowserWindow({ ...limites(sesion.caja), frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
+  capa = new BrowserWindow({ ...lugarDeCapa(sesion.caja), frame: false, transparent: true, resizable: false, movable: true, minimizable: false, maximizable: false,
     fullscreenable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, backgroundColor: '#00000000', title: 'Mobilador USB',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
   const esta = capa;
@@ -206,6 +218,17 @@ function abrirCapa() {
   esta.on('blur', () => pausa(true));
   esta.on('focus', () => pausa(false));
   esta.on('closed', () => { if (capa === esta) { capa = null; if (sesion.activa) terminar(); } });
+  // Al soltar la ventana tras arrastrarla por su barra, el video se abre de nuevo en el sitio nuevo.
+  let reloj = null;
+  const movida = () => {
+    if (colocando || capa !== esta || !sesion.activa || sesion.caja.completa) return;
+    const b = esta.getBounds(), esperado = lugarDeCapa(sesion.caja);
+    if (b.x === esperado.x && b.y === esperado.y) return;
+    ajustes = sanear({ juegoX: Math.round(b.x + b.width / 2), juegoY: Math.round(b.y + MARCO + (b.height - MARCO) / 2) }, ajustes); guardarAjustes();
+    recolocar();
+  };
+  if (process.platform === 'win32') esta.on('moved', movida);
+  else esta.on('move', () => { clearTimeout(reloj); reloj = setTimeout(movida, 400); });
   ponerAtajo(ajustes.atajoVolver);
 }
 
@@ -237,17 +260,30 @@ async function jugar(silencio = false) {
   avisar();
 }
 
-/** El celular giró: la capa se recoloca y, si el juego va en ventana, el video se abre de nuevo con la forma nueva. */
+/** Vuelve a colocar la ventana del juego (tamaño, sitio o pantalla completa) y reabre el video ahí. */
+let colocando = false;
+async function recolocar() {
+  if (colocando || !sesion.activa || !sesion.control || !capa || capa.isDestroyed()) return;
+  colocando = true;
+  try {
+    const antes = sesion.caja;
+    sesion.caja = cajaDelJuego(sesion.tamano);
+    const c = sesion.caja, igual = c.x === antes.x && c.y === antes.y && c.width === antes.width && c.height === antes.height && c.completa === antes.completa;
+    capa.setBounds(lugarDeCapa(c));
+    if (!igual) {
+      await cerrarVideo();
+      if (!sesion.activa || !capa || capa.isDestroyed()) return;
+      try { abrirVideo(); } catch (e) { soltar(); return decir(`No se pudo reabrir el video: ${e.message}`); }
+    }
+    avisarCapa(); avisar();
+  } finally { setTimeout(() => { colocando = false; }, 300); }
+}
+
+/** El celular giró: a pantalla completa basta con avisar a la capa; en ventana, esta cambia de forma. */
 async function girar(tam) {
   sesion.tamano = tam;
-  if (!sesion.caja.completa) {
-    await cerrarVideo();
-    if (!sesion.activa || !capa || capa.isDestroyed()) return;
-    sesion.caja = cajaDelJuego(tam);
-    capa.setBounds(limites(sesion.caja));
-    try { abrirVideo(); } catch (e) { soltar(); return decir(`No se pudo reabrir el video: ${e.message}`); }
-  }
-  avisarCapa();
+  if (sesion.caja.completa) return avisarCapa();
+  await recolocar();
 }
 
 /** Deja todo como antes de la partida. */
@@ -273,6 +309,7 @@ function terminar() {
 }
 
 // ---------- órdenes de la interfaz ----------
+let pctAntes = 60; // tamaño al que vuelve el botón de maximizar
 const TECLAS = { atras: 4, inicio: 3, recientes: 187, subir: 24, bajar: 25 };
 const serialDe = (dato) => {
   const s = String(dato || '');
@@ -283,9 +320,25 @@ const serialDe = (dato) => {
 const ORDENES = {
   estado: () => foto(),
   guardar: (dato) => {
+    const antes = ajustes;
     ajustes = sanear(dato, ajustes); guardarAjustes();
-    if (capa && !capa.isDestroyed()) { ponerAtajo(ajustes.atajoVolver); avisarCapa(); }
+    if (capa && !capa.isDestroyed()) {
+      ponerAtajo(ajustes.atajoVolver); avisarCapa();
+      if (antes.juegoPct !== ajustes.juegoPct || antes.ventana !== ajustes.ventana) recolocar();
+    }
     return foto();
+  },
+  // Botones de la barra de título del juego.
+  ventanaJuego: (dato) => {
+    const paso = { menos: -10, mas: 10 }[dato];
+    if (paso) ajustes = sanear({ juegoPct: ajustes.juegoPct + paso }, ajustes);
+    else if (dato === 'max') { ajustes = sanear({ juegoPct: ajustes.juegoPct === 100 ? (pctAntes || 60) : 100 }, ajustes); }
+    else if (dato === 'completa') ajustes = sanear({ ventana: ajustes.ventana === 'completa' ? 'normal' : 'completa' }, ajustes);
+    else if (dato === 'centrar') ajustes = sanear({ juegoX: CENTRADA, juegoY: CENTRADA }, ajustes);
+    else return;
+    if (ajustes.juegoPct !== 100) pctAntes = ajustes.juegoPct;
+    guardarAjustes();
+    recolocar();
   },
   // Edición en vivo: la capa del juego entrega el perfil actual ya retocado.
   guardarPerfil: (dato) => {
@@ -362,7 +415,7 @@ else {
     cargarAjustes();
     ipcMain.handle('orden', async (evento, orden, dato) => {
       const desdeCapa = esDe(evento, capa);
-      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil'].includes(orden))) return { error: 'No permitido.' };
+      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego'].includes(orden))) return { error: 'No permitido.' };
       if (!Object.hasOwn(ORDENES, orden)) return { error: 'Orden desconocida.' };
       try { return { dato: await ORDENES[orden](dato) }; } catch (e) { return { error: e.message || 'Algo falló.' }; }
     });

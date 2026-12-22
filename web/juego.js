@@ -5,7 +5,8 @@
 // Cada botón usa sus propios «dedos» (identificadores), así se pueden pulsar varios a la vez.
 {
 const video = document.getElementById('video'), guia = document.getElementById('guia');
-const barra = document.getElementById('barra'), panel = document.getElementById('panel');
+const barra = document.getElementById('barra'), panel = document.getElementById('panel'), marco = document.getElementById('marco');
+let altoMarco = 0;
 const ABAJO = 0, ARRIBA = 1, MOVER = 2;
 const DEDO_CURSOR = 999999, DEDOS_POR_BOTON = 40, TOQUE_MS = 35;
 let atajos = { teclas: 'F1', editar: 'F2', volver: 'F8', terminar: 'F10' };
@@ -19,10 +20,11 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 function decir(texto, ms = 4500) { guia.textContent = texto; clearTimeout(relojGuia); if (ms) relojGuia = setTimeout(() => { guia.textContent = ''; }, ms); }
 
 function encajar() {
-  const W = window.innerWidth, H = window.innerHeight;
+  // El video ocupa la ventana menos la barra de título, igual que la ventana de scrcpy que hay debajo.
+  const W = window.innerWidth, H = window.innerHeight - altoMarco;
   const e = tamano ? Math.min(W / tamano.ancho, H / tamano.alto) : 1;
   const width = tamano ? tamano.ancho * e : W, height = tamano ? tamano.alto * e : H;
-  caja = { x: (W - width) / 2, y: (H - height) / 2, width, height };
+  caja = { x: (W - width) / 2, y: altoMarco + (H - height) / 2, width, height };
   Object.assign(video.style, { left: `${caja.x}px`, top: `${caja.y}px`, width: `${width}px`, height: `${height}px` });
 }
 
@@ -38,6 +40,10 @@ function soltarTodo() {
 function montar(dato) {
   ultimo = dato;
   tamano = dato.tamano; atajos = dato.atajos || atajos;
+  altoMarco = dato.marco || 0;
+  marco.hidden = !altoMarco;
+  document.body.style.setProperty('--marco', `${altoMarco}px`);
+  document.body.style.setProperty('--teclas', String((dato.opacidad ?? 45) / 100));
   document.getElementById('pausa').textContent = `Juego en pausa. Pulsa ${nombreTecla(atajos.volver)} para volver.`;
   encajar();
   if (editando) return; // el giro del celular no interrumpe la edición
@@ -51,12 +57,12 @@ function montar(dato) {
     Object.assign(ficha.style, { left: `${k.x}%`, top: `${k.y}%` });
     const b = { ...k, id: (i + 1) * DEDOS_POR_BOTON, ficha, abajo: false };
     if (k.tipo === 'toque' || k.tipo === 'macro') { if (!k.tecla) return; ficha.textContent = nombreTecla(k.tecla); porTecla.set(k.tecla, b); }
-    if (k.tipo === 'palanca') { ficha.style.height = `${k.radio * 2}%`; ficha.textContent = nombreTecla(k.arriba); palancas.push(Object.assign(b, { activa: false, px: k.x, py: k.y })); }
+    if (k.tipo === 'palanca') { ficha.style.height = `${k.radio * 2}%`; for (const t of [k.arriba, k.izquierda, k.abajo, k.derecha]) { const letra = document.createElement('i'); letra.textContent = nombreTecla(t); ficha.append(letra); } palancas.push(Object.assign(b, { activa: false, px: k.x, py: k.y })); }
     if (k.tipo === 'mira') { if (mira) return; ficha.hidden = true; mira = Object.assign(b, { activa: false, px: k.x, py: k.y }); }
     video.append(ficha);
   });
   if (document.pointerLockElement && !mira) document.exitPointerLock();
-  const ayuda = `${nombreTecla(atajos.editar)} edita las teclas. ${nombreTecla(atajos.teclas)} las muestra. ${nombreTecla(atajos.volver)} vuelve al juego. ${nombreTecla(atajos.terminar)} termina.`;
+  const ayuda = `F11 pantalla completa. ${nombreTecla(atajos.editar)} edita las teclas. ${nombreTecla(atajos.teclas)} las muestra. ${nombreTecla(atajos.volver)} vuelve al juego. ${nombreTecla(atajos.terminar)} termina.`;
   // Como en otros emuladores, se empieza con el cursor libre para moverse por los menús; la mira se activa con su tecla.
   decir(mira ? `Tus clics tocan la pantalla. ${nombreTecla(perfil.cursor)} activa la mira con el mouse. ${ayuda}` : `Tus clics tocan la pantalla y tus teclas ya funcionan. ${ayuda}`, 9000);
 }
@@ -157,6 +163,11 @@ async function dejarDeEditar(guardar) {
     decir(r && r.error ? `No se pudo guardar: ${r.error}` : 'Teclas guardadas.', 2500);
   }
 }
+marco.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-m]');
+  if (!b) return;
+  if (b.dataset.m === 'cerrar') window.api.pedir('terminar'); else window.api.pedir('ventanaJuego', b.dataset.m);
+});
 barra.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-b]');
   if (!b) return;
@@ -183,6 +194,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === atajos.terminar) return window.api.pedir('terminar');
   if (e.code === atajos.teclas) return document.body.classList.toggle('ocultas');
   if (e.code === atajos.editar) return editar();
+  if (e.code === 'F11') return window.api.pedir('ventanaJuego', 'completa');
   if (e.code === perfil.cursor && mira) { if (apuntando) document.exitPointerLock(); else document.body.requestPointerLock(); return; }
   pulsadas.add(e.code);
   boton(e.code, true);
@@ -196,7 +208,7 @@ window.addEventListener('keyup', (e) => {
   moverPalancas();
 });
 window.addEventListener('mousedown', (e) => {
-  if (editando || !perfil) return;
+  if (editando || !perfil || e.target.closest('#marco')) return;
   e.preventDefault();
   if (apuntando) { boton(`Mouse${e.button}`, true); return; }
   if (e.button === 0) { const [x, y] = enVideo(e); cursorAbajo = true; tocar(ABAJO, DEDO_CURSOR, x, y); }

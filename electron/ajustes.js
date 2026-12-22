@@ -26,6 +26,12 @@ const ESQUEMA = {
   grabar: { t: 'bool', def: false },
   verTeclas: { t: 'bool', def: true },
   perfil: { t: 'entero', min: 0, max: 499, def: 0 },
+  // Ventana del juego con mapeo propio: tamaño (porcentaje de la pantalla) y centro. CENTRADA = aún no se ha movido.
+  juegoPct: { t: 'entero', min: 30, max: 100, def: 60 },
+  juegoX: { t: 'entero', min: -100000, max: 100000, def: -100000 },
+  juegoY: { t: 'entero', min: -100000, max: 100000, def: -100000 },
+  // Transparencia de las teclas dibujadas sobre el juego (100 = opacas).
+  opacidad: { t: 'entero', min: 10, max: 100, def: 45 },
   // Atajos durante la partida. «Volver al juego» funciona desde cualquier ventana, así que solo admite teclas
   // que no se usan para escribir.
   atajoTeclas: { t: 'tecla', def: 'F1' },
@@ -127,4 +133,6 @@ function modoActual(a) {
   return Object.keys(MODOS).find((m) => Object.keys(MODOS[m]).every((k) => MODOS[m][k] === a[k])) || '';
 }
 
-module.exports = { sanear, MODOS, modoActual, perfilInicial, ESQUEMA, GLOBAL };
+const CENTRADA = -100000;
+
+module.exports = { sanear, MODOS, modoActual, perfilInicial, ESQUEMA, GLOBAL, CENTRADA };

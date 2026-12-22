@@ -8,6 +8,14 @@
 <link rel="stylesheet" href="juego.css">
 </head>
 <body>
+<header id="marco" hidden>
+  <span>Mobilador USB</span>
+  <button type="button" data-m="menos" aria-label="Achicar la ventana" title="Achicar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+  <button type="button" data-m="mas" aria-label="Agrandar la ventana" title="Agrandar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg></button>
+  <button type="button" data-m="max" aria-label="Maximizar o restaurar" title="Maximizar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5h9v9h-9z"/></svg></button>
+  <button type="button" data-m="completa" aria-label="Pantalla completa" title="Pantalla completa (F11)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 6V2.500H6M10 2.500h3.500V6M13.500 10v3.500H10M6 13.500H2.500V10"/></svg></button>
+  <button type="button" data-m="cerrar" aria-label="Terminar la partida" title="Terminar" class="cerrar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.500 3.500l9 9M12.500 3.500l-9 9"/></svg></button>
+</header>
 <div id="video"></div>
 <div id="guia" role="status"></div>
 <div id="pausa" hidden></div>
