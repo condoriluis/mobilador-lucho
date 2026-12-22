@@ -6,7 +6,8 @@ h2 { margin: 0 0 12px; font-size: 18px; }
 p { margin: 0; }
 
 aside { flex: none; width: 216px; padding: 18px 12px; background: var(--lado); display: flex; flex-direction: column; gap: 14px; }
-.marca { padding: 0 10px; font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+.marca { padding: 0 10px; font-size: 22px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; }
+.marca span { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--suave); }
 nav { display: flex; flex-direction: column; gap: 4px; }
 nav button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #b9c0c6; text-align: left; font-weight: 600; }
 nav button[aria-current=page] { background: var(--linea); color: #fff; }

@@ -1,5 +1,5 @@
 'use strict';
-// Panel de luchodev. Todo lo que hace pasa por window.api; aquí solo se dibuja y se recogen clics.
+// Panel de Mobilador USB. Todo lo que hace pasa por window.api; aquí solo se dibuja y se recogen clics.
 {
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -39,8 +39,8 @@ const CONTROL = { app: 'App de teclas', propio: 'Mapeo propio', directo: 'Direct
 
 function jugar() {
   const d = elegido(), a = A(), b = E.bateria, activa = E.sesion.activa;
-  if (!E.listo) return '<section class="tarjeta vacio"><h2>Falta scrcpy</h2><p>La instalación está incompleta. Vuelve a instalar luchodev.</p></section>';
-  if (!d && E.adb === false) return '<section class="tarjeta vacio"><h2>No se pudo buscar celulares</h2><p>El programa que habla con el celular (ADB) no arrancó. Puede que un antivirus lo esté bloqueando. Cierra otros programas de Android y vuelve a abrir luchodev.</p></section>';
+  if (!E.listo) return '<section class="tarjeta vacio"><h2>Falta scrcpy</h2><p>La instalación está incompleta. Vuelve a instalar Mobilador USB.</p></section>';
+  if (!d && E.adb === false) return '<section class="tarjeta vacio"><h2>No se pudo buscar celulares</h2><p>El programa que habla con el celular (ADB) no arrancó. Puede que un antivirus lo esté bloqueando. Cierra otros programas de Android y vuelve a abrir Mobilador USB.</p></section>';
   if (!d) {
     const espera = E.dispositivos.find((x) => x.estado === 'permiso');
     return `<section class="tarjeta vacio"><h2>${espera ? 'Acepta el permiso en tu celular' : 'Conecta tu celular'}</h2><p>${espera ? 'En la pantalla del celular, toca «Permitir» en el aviso de depuración USB.' : 'Usa un cable USB que transmita datos y activa la depuración USB.'}</p><button type="button" class="boton" data-tab="celulares">Ver cómo prepararlo</button></section>`;
@@ -68,7 +68,7 @@ function jugar() {
 function teclas() {
   const a = A();
   const cabeza = tarjeta([
-    fSeg('control', 'Cómo controlas el juego', { app: 'El celular detecta un teclado y un mouse reales. Las teclas se asignan en K2er o GG Mouse Pro.', propio: 'luchodev convierte tus teclas y tu mouse en toques. No necesita otra app.', directo: 'El mouse toca la pantalla y el teclado escribe. Sirve para menús y juegos sencillos.' }[a.control], Object.entries(CONTROL)),
+    fSeg('control', 'Cómo controlas el juego', { app: 'El celular detecta un teclado y un mouse reales. Las teclas se asignan en K2er o GG Mouse Pro.', propio: 'Mobilador USB convierte tus teclas y tu mouse en toques. No necesita otra app.', directo: 'El mouse toca la pantalla y el teclado escribe. Sirve para menús y juegos sencillos.' }[a.control], Object.entries(CONTROL)),
     fSw('mando', 'Mando conectado a la PC', 'El celular lo detecta como un mando real. El juego debe ser compatible.'),
   ]);
   if (a.control === 'app') {
@@ -170,7 +170,7 @@ function celulares() {
   }).join('') || '<div class="fila"><div class="texto"><div class="nombre">No hay celulares conectados</div><div class="ayuda">Sigue los pasos de abajo.</div></div></div>';
   return `<section class="tarjeta filas">${lista}<form class="fila" id="ip-form"><div class="texto"><label for="ip">Conectar por Wi-Fi con la dirección del celular</label><input id="ip" type="text" inputmode="decimal" placeholder="192.168.1.20" autocomplete="off"></div><button type="submit" class="boton">Conectar</button></form></section>
   <section class="tarjeta"><h2>Preparar un celular nuevo</h2><ol class="pasos">${PASOS.map(([t, d]) => `<li><div class="nombre">${t}</div><div class="ayuda">${d}</div></li>`).join('')}</ol></section>
-  <p class="ayuda nota">luchodev ${esc(E.version)}. Funciona con scrcpy, de Genymobile y Romain Vimont. <button type="button" class="enlace" data-licencias>Ver licencias</button></p>`;
+  <p class="ayuda nota">Mobilador USB ${esc(E.version)}, desarrollado por luchodev. Funciona con scrcpy, de Genymobile y Romain Vimont. <button type="button" class="enlace" data-licencias>Ver licencias</button></p>`;
 }
 const SECCIONES = { jugar, teclas, video, rendimiento, audio, atajos, celulares };
 

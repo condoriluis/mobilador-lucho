@@ -1,6 +1,6 @@
 # Avisos de terceros
 
-luchodev incluye, sin modificar, estos programas de otros autores. Cada uno conserva su propia licencia.
+Mobilador USB, de luchodev, incluye, sin modificar, estos programas de otros autores. Cada uno conserva su propia licencia.
 
 ## scrcpy
 
@@ -24,4 +24,4 @@ Copyright (c) Electron contributors. Licencia MIT. Incluye Chromium y Node.js, c
 
 ## Otros nombres
 
-K2er, GG Mouse Pro, Free Fire y Android son marcas de sus dueños. luchodev no está afiliado a ellos.
+K2er, GG Mouse Pro, Free Fire y Android son marcas de sus dueños. Mobilador USB no está afiliado a ellos.

@@ -30,7 +30,7 @@ function intentar(puerto) {
 async function abrirControl(adb, serial, servidor, version, alFallar = () => {}) {
   const scid = (1 + Math.floor(Math.random() * 0x7ffffffe)).toString(16).padStart(8, '0');
   // Un archivo por partida: así el borrado de una no pisa el arranque de la siguiente.
-  const DESTINO = `/data/local/tmp/luchodev-${scid}.jar`;
+  const DESTINO = `/data/local/tmp/mobilador-${scid}.jar`;
   await adb.correr(adb.en(serial, 'push', servidor, DESTINO), { espera: 20000 });
   const puerto = await puertoLibre();
   await adb.correr(adb.en(serial, 'forward', `tcp:${puerto}`, `localabstract:scrcpy_${scid}`));

@@ -1,14 +1,14 @@
-# luchodev
+# Mobilador USB
 
 Juega en tu PC con Windows los juegos de tu celular Android, con teclado, mouse o mando.
-luchodev es un panel de control sencillo: por dentro usa [scrcpy](https://github.com/Genymobile/scrcpy) y ADB.
+Mobilador USB, de luchodev, es un panel de control sencillo: por dentro usa [scrcpy](https://github.com/Genymobile/scrcpy) y ADB.
 
 ## Qué hace
 
 - **Jugar**: abre el juego en su propia ventana. Muestra FPS, temperatura y batería, y permite capturar, grabar y usar los botones del celular.
 - **Teclas y mouse**, de tres maneras:
   - **App de teclas** (por defecto): el celular ve un teclado y un mouse reales, para K2er o GG Mouse Pro.
-  - **Mapeo propio**: luchodev convierte teclas y mouse en toques. Perfiles y botones sin límite, palanca de
+  - **Mapeo propio**: la app convierte teclas y mouse en toques. Perfiles y botones sin límite, palanca de
     movimiento, mira con el mouse y macros (una tecla que toca varios puntos, a la vez o uno tras otro, con
     repetición opcional). Las teclas se editan sobre una captura o en vivo encima del juego.
   - **Directo**: el mouse toca la pantalla y el teclado escribe.
@@ -23,8 +23,19 @@ npm install
 npm run scrcpy      # descarga scrcpy oficial y comprueba su huella SHA-256
 npm test
 npm start
-npm run instalador  # genera dist/luchodev-Instalador-<versión>.exe (también desde Linux)
+npm run instalador  # genera en dist/ los dos instaladores de Windows (también desde Linux)
 ```
+
+## Instaladores
+
+`npm run instalador` genera dos archivos, y GitHub Actions los publica juntos en cada versión:
+
+- `Mobilador-USB-Instalador-<versión>.exe`: liviano (unos 180 KB). Al abrirlo descarga el instalador completo de esa
+  misma versión, comprueba su huella SHA-256 y lo instala. Necesita internet.
+- `Mobilador-USB-Completo-<versión>.exe`: lleva todo dentro. Sirve sin internet.
+
+Una versión publicada no se regenera: el liviano lleva anotada la huella del completo. Para publicar cambios hay que
+subir el número de versión en `package.json`.
 
 ## Cómo está hecho
 

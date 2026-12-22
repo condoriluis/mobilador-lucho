@@ -1,12 +1,12 @@
 'use strict';
-// Pone el icono y el nombre de luchodev en el .exe sin necesitar Windows ni Wine.
+// Pone el icono y el nombre de Mobilador USB en el .exe sin necesitar Windows ni Wine.
 const fs = require('node:fs');
 const path = require('node:path');
 const ResEdit = require('resedit');
 
 exports.default = async function despues(contexto) {
   if (contexto.electronPlatformName !== 'win32') return;
-  const exe = path.join(contexto.appOutDir, `${contexto.packager.appInfo.productFilename}.exe`);
+  const exe = path.join(contexto.appOutDir, 'Mobilador-USB.exe');
   const programa = ResEdit.NtExecutable.from(fs.readFileSync(exe), { ignoreCert: true });
   const recursos = ResEdit.NtExecutableResource.from(programa);
   const icono = ResEdit.Data.IconFile.from(fs.readFileSync(path.join(__dirname, '..', 'build', 'icon.ico')));
@@ -19,7 +19,7 @@ exports.default = async function despues(contexto) {
     info.setFileVersion(mayor, menor, parche, 0, info.lang);
     info.setProductVersion(mayor, menor, parche, 0, info.lang);
     for (const idioma of info.getAllLanguagesForStringValues()) {
-      info.setStringValues(idioma, { ProductName: 'luchodev', FileDescription: 'luchodev', CompanyName: 'luchodev', LegalCopyright: 'luchodev', InternalName: 'luchodev', OriginalFilename: 'luchodev.exe' });
+      info.setStringValues(idioma, { ProductName: 'Mobilador USB', FileDescription: 'Mobilador USB', CompanyName: 'luchodev', LegalCopyright: 'luchodev', InternalName: 'Mobilador USB', OriginalFilename: 'Mobilador-USB.exe' });
     }
     info.outputToResourceEntries(recursos.entries);
   }

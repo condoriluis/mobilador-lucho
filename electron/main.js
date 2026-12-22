@@ -1,5 +1,5 @@
 'use strict';
-// luchodev: panel de control para jugar en la PC los juegos de un celular Android. Usa scrcpy y ADB por dentro.
+// Mobilador USB, de luchodev: panel de control para jugar en la PC los juegos de un celular Android. Usa scrcpy y ADB por dentro.
 const { app, BrowserWindow, ipcMain, shell, Menu, screen, globalShortcut } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -9,6 +9,9 @@ const { crearAdb, ipValida, SERIAL } = require('./adb');
 const { argumentos, leerFps, explicar, encajar, lineaCmd } = require('./scrcpy');
 const { abrirControl } = require('./control');
 const paquete = require('../package.json');
+
+// Los ajustes siguen en la carpeta de siempre, aunque la app haya cambiado de nombre.
+app.setPath('userData', path.join(app.getPath('appData'), 'luchodev'));
 
 const carpeta = app.isPackaged ? path.join(process.resourcesPath, 'scrcpy') : path.join(__dirname, '..', 'vendor', 'scrcpy');
 const binario = (n) => path.join(carpeta, process.platform === 'win32' ? `${n}.exe` : n);
@@ -94,7 +97,7 @@ function sello() {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 function carpetaDe(tipo) {
-  const c = path.join(app.getPath(tipo), 'luchodev');
+  const c = path.join(app.getPath(tipo), 'Mobilador USB');
   fs.mkdirSync(c, { recursive: true });
   return c;
 }
@@ -129,7 +132,7 @@ function abrirVideo() {
   const rect = propio ? { ...aPixeles(limites(caja)), completa: caja.completa } : null;
   const nombre = ajustes.grabar ? `partida-${sello()}.mkv` : '';
   const entorno = { ...process.env, ADB: adb.ruta };
-  // Con mapeo propio la ventana de scrcpy no debe quedarse con el teclado: lo recibe la capa de luchodev.
+  // Con mapeo propio la ventana de scrcpy no debe quedarse con el teclado: lo recibe la capa de Mobilador USB.
   if (propio) entorno.SDL_WINDOW_ACTIVATE_WHEN_SHOWN = '0';
   // Al grabar se trabaja dentro de la carpeta de videos para pasar solo el nombre del archivo.
   const proceso = lanzarScrcpy(argumentos(ajustes, { serial: d.serial, sdk: d.sdk, grabarEn: nombre, rect }), { cwd: nombre ? carpetaDe('videos') : carpeta, env: entorno });
@@ -193,7 +196,7 @@ function volverAlJuego() {
 
 function abrirCapa() {
   capa = new BrowserWindow({ ...limites(sesion.caja), frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
-    fullscreenable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, backgroundColor: '#00000000', title: 'luchodev',
+    fullscreenable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, backgroundColor: '#00000000', title: 'Mobilador USB',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
   const esta = capa;
   esta.setAlwaysOnTop(true, 'screen-saver');
@@ -303,7 +306,7 @@ const ORDENES = {
     const d = elegido(); if (!d) throw new Error('No hay celular conectado.');
     const archivo = path.join(carpetaDe('pictures'), `captura-${sello()}.png`);
     fs.writeFileSync(archivo, await adb.captura(d.serial));
-    return 'Captura guardada en Imágenes, carpeta luchodev.';
+    return 'Captura guardada en Imágenes, carpeta Mobilador USB.';
   },
   fondo: async () => {
     const d = elegido(); if (!d) throw new Error('No hay celular conectado.');
@@ -343,7 +346,7 @@ function proteger(v) {
 const esDe = (evento, v) => !!v && !v.isDestroyed() && evento.sender === v.webContents && evento.senderFrame === v.webContents.mainFrame;
 
 function abrirVentana() {
-  ventana = new BrowserWindow({ width: 1180, height: 760, minWidth: 380, minHeight: 560, backgroundColor: '#111315', title: 'luchodev', show: false,
+  ventana = new BrowserWindow({ width: 1180, height: 760, minWidth: 380, minHeight: 560, backgroundColor: '#111315', title: 'Mobilador USB', show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
   proteger(ventana);
   ventana.loadFile(web('index.html'));

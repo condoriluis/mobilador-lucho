@@ -6,7 +6,7 @@
  * sin bordes y con ese tamaño, o a pantalla completa en el monitor de esa esquina si `rect.completa`.
  */
 function argumentos(a, { serial, sdk = 0, grabarEn = '', rect = null }) {
-  const r = [`--serial=${serial}`, '--window-title=luchodev', '--print-fps', '--disable-screensaver', `--shortcut-mod=${a.modScrcpy}`,
+  const r = [`--serial=${serial}`, '--window-title=Mobilador USB', '--print-fps', '--disable-screensaver', `--shortcut-mod=${a.modScrcpy}`,
     `--video-codec=${a.codec}`, `--video-bit-rate=${a.bitrate}M`, `--max-fps=${a.fps}`];
   if (a.tam !== '0') r.push(`--max-size=${a.tam}`);
   if (a.espera !== '0') r.push(`--video-buffer=${a.espera}`);
@@ -31,7 +31,7 @@ function argumentos(a, { serial, sdk = 0, grabarEn = '', rect = null }) {
     if (a.duplicar && sdk >= 33) r.push('--audio-dup');
   }
   if (a.control === 'app') r.push('--keyboard=uhid', '--mouse=uhid');
-  // Con el mapeo propio, el teclado y el mouse los atiende la capa de luchodev, no scrcpy.
+  // Con el mapeo propio, el teclado y el mouse los atiende la capa de Mobilador USB, no scrcpy.
   if (a.control === 'propio') r.push('--keyboard=disabled', '--mouse=disabled');
   if (a.mando) r.push('--gamepad=uhid');
   if (grabarEn) r.push(`--record=${grabarEn}`);

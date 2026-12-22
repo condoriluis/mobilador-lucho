@@ -23,7 +23,7 @@ export function firmar(archivos, { sello = SELLO } = {}) {
     writeFileSync(clave, process.env.WIN_CSC_KEY_PASSWORD || '', { mode: 0o600 });
     for (const archivo of archivos) {
       const firmado = `${archivo}.firmado`;
-      execFileSync('osslsigncode', ['sign', '-pkcs12', pfx, '-readpass', clave, '-n', 'luchodev', '-h', 'sha256',
+      execFileSync('osslsigncode', ['sign', '-pkcs12', pfx, '-readpass', clave, '-n', 'Mobilador USB', '-h', 'sha256',
         ...(sello ? ['-ts', sello] : []), '-in', archivo, '-out', firmado], { stdio: ['ignore', 'ignore', 'inherit'] });
       renameSync(firmado, archivo);
       console.log(`Firmado: ${path.basename(archivo)}`);
