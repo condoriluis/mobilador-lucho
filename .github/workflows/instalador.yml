@@ -25,10 +25,15 @@ jobs:
           node-version: 22
           cache: npm
       - name: Instalar NSIS
-        run: sudo apt-get update && sudo apt-get install -y nsis
+        run: sudo apt-get update && sudo apt-get install -y nsis osslsigncode
       - run: npm ci
       - run: npm test
+      # Con el certificado de código en estos dos secretos, el programa y el instalador salen firmados.
+      # Sin ellos se genera igual, sin firma, y Windows avisa de «editor desconocido».
       - run: npm run instalador
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
