@@ -20,13 +20,34 @@ function leerBateria(salida) {
 
 function leerInfo(salida) {
   const l = salida.split(/\r?\n/).map((x) => x.trim());
-  const m = /(\d+)x(\d+)/.exec(l.slice(4).join(' ')) || [];
+  // `wm size` da el tamaño físico y, si la resolución está cambiada, el que se usa de verdad («Override size»).
+  const resto = l.slice(4).join(' ');
+  const m = /Override size:\s*(\d+)x(\d+)/.exec(resto) || /(\d+)x(\d+)/.exec(resto) || [];
   return { marca: l[0] || '', modelo: l[1] || '', android: l[2] || '', sdk: Number(l[3]) || 0, ancho: Number(m[1]) || 0, alto: Number(m[2]) || 0 };
 }
 
-function leerTamano(salida) {
-  const m = /cur=(\d+)x(\d+)/.exec(salida);
-  return m ? { ancho: Number(m[1]), alto: Number(m[2]) } : null;
+/**
+ * Tamaño de la pantalla del celular tal como está girada ahora, que es el espacio donde caen los toques.
+ * Mientras scrcpy transmite, el celular tiene además una pantalla interna más pequeña (la copia que se envía a la PC):
+ * por eso se busca la pantalla 0 y, de lo leído, solo se toma hacia dónde está girada. Las medidas son las reales
+ * del celular (`real`), no las de la copia.
+ */
+function leerTamano(salida, real) {
+  let pantalla = null, principal = null, primera = null;
+  for (const linea of salida.split(/\r?\n/)) {
+    const id = /mDisplayId=(\d+)/.exec(linea);
+    if (id) pantalla = Number(id[1]);
+    const m = /cur=(\d+)x(\d+)/.exec(linea);
+    if (!m) continue;
+    const t = { ancho: Number(m[1]), alto: Number(m[2]) };
+    primera ??= t;
+    if (pantalla === 0) principal ??= t;
+  }
+  const t = principal || primera;
+  if (!t) return null;
+  if (!real || !real.ancho || !real.alto) return t;
+  const largo = Math.max(real.ancho, real.alto), corto = Math.min(real.ancho, real.alto);
+  return t.ancho >= t.alto ? { ancho: largo, alto: corto } : { ancho: corto, alto: largo };
 }
 
 function leerIp(salida) {
@@ -62,7 +83,7 @@ function crearAdb(ruta) {
     dispositivos: async () => leerDispositivos(await correr(['devices', '-l'], { espera: 15000 })),
     info: async (s) => leerInfo(await correr(en(s, 'shell', 'getprop ro.product.manufacturer; getprop ro.product.model; getprop ro.build.version.release; getprop ro.build.version.sdk; wm size'))),
     bateria: async (s) => leerBateria(await correr(en(s, 'shell', 'dumpsys', 'battery'))),
-    tamano: async (s) => leerTamano(await correr(en(s, 'shell', 'dumpsys window displays | grep -m1 cur='))),
+    tamano: async (s, real) => leerTamano(await correr(en(s, 'shell', 'dumpsys window displays | grep -E "mDisplayId=|cur="')), real),
     apps: async (s) => leerApps(await correr(en(s, 'shell', 'pm', 'list', 'packages'))),
     abrir: (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) throw new Error('App no válida'); return correr(en(s, 'shell', 'monkey', '-p', paquete, '-c', 'android.intent.category.LAUNCHER', '1')); },
     tecla: (s, codigo) => correr(en(s, 'shell', 'input', 'keyevent', String(Number(codigo)))),

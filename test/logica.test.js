@@ -86,6 +86,20 @@ test('lectura de ADB', () => {
   assert.deepEqual(adb.leerBateria('  level: 78\n  temperature: 371\n'), { nivel: 78, temp: 37.1 });
   assert.deepEqual(adb.leerInfo('samsung\nSM-A525M\n14\n34\nPhysical size: 1080x2400\n'), { marca: 'samsung', modelo: 'SM-A525M', android: '14', sdk: 34, ancho: 1080, alto: 2400 });
   assert.deepEqual(adb.leerTamano('  init=1080x2400 440dpi cur=2400x1080 app=2400x1080'), { ancho: 2400, alto: 1080 });
+  assert.equal(adb.leerInfo('x\ny\n14\n34\nPhysical size: 1440x3200\nOverride size: 1080x2400\n').ancho, 1080);
+});
+test('el tamaño para los toques es el de la pantalla real, no el de la copia de scrcpy', () => {
+  const real = { ancho: 1080, alto: 2400 };
+  // scrcpy añade una pantalla interna del tamaño del video; puede salir antes o después de la principal.
+  const copiaAntes = '  Display: mDisplayId=7\n    init=1280x576 160dpi cur=1280x576 app=1280x576\n  Display: mDisplayId=0\n    init=1080x2400 440dpi cur=2400x1080 app=2400x1080\n';
+  const copiaDespues = '  Display: mDisplayId=0\n    init=1080x2400 440dpi cur=2400x1080\n  Display: mDisplayId=7\n    init=1280x576 cur=1280x576\n';
+  assert.deepEqual(adb.leerTamano(copiaAntes, real), { ancho: 2400, alto: 1080 });
+  assert.deepEqual(adb.leerTamano(copiaDespues, real), { ancho: 2400, alto: 1080 });
+  // Aunque solo se viera la copia, se usan las medidas reales con su mismo giro.
+  assert.deepEqual(adb.leerTamano('    init=1280x576 cur=1280x576\n', real), { ancho: 2400, alto: 1080 });
+  assert.deepEqual(adb.leerTamano('  Display: mDisplayId=0\n    cur=1080x2400\n', real), { ancho: 1080, alto: 2400 });
+  assert.deepEqual(adb.leerTamano('  Display: mDisplayId=0\n    cur=1600x720\n', null), { ancho: 1600, alto: 720 });
+  assert.equal(adb.leerTamano('nada', real), null);
   assert.equal(adb.leerIp('    inet 192.168.1.33/24 brd 192.168.1.255 scope global wlan0'), '192.168.1.33');
   assert.deepEqual(adb.leerApps('package:com.zjx.ztezscreenshot\npackage:com.k2er.app\npackage:com.x\n').map((a) => a.id), ['k2er', 'gg']);
 });

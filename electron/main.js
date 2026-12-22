@@ -82,7 +82,7 @@ async function cuidarSesion() {
     return;
   }
   if (sesion.control) {
-    const tam = await adb.tamano(sesion.serial).catch(() => null);
+    const tam = await adb.tamano(sesion.serial, sesion.celular).catch(() => null);
     if (tam && !sesion.girando && (tam.ancho !== sesion.tamano?.ancho || tam.alto !== sesion.tamano?.alto)) {
       sesion.girando = true;
       try { await girar(tam); } finally { sesion.girando = false; }
@@ -219,7 +219,7 @@ async function jugar(silencio = false) {
   try {
     sesion.celular = d;
     if (ajustes.control === 'propio') {
-      sesion.tamano = (await adb.tamano(d.serial)) || { ancho: Math.max(d.ancho, d.alto) || 2400, alto: Math.min(d.ancho, d.alto) || 1080 };
+      sesion.tamano = (await adb.tamano(d.serial, d)) || { ancho: Math.max(d.ancho, d.alto) || 2400, alto: Math.min(d.ancho, d.alto) || 1080 };
       sesion.caja = cajaDelJuego(sesion.tamano);
       sesion.control = await abrirControl(adb, d.serial, path.join(carpeta, 'scrcpy-server'), paquete.scrcpy.version, (motivo) => {
         if (motivo === 'permiso') return decir(PERMISO_TOQUES);
