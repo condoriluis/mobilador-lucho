@@ -1,0 +1,48 @@
+# Genera el instalador de Windows y lo publica como versión de prueba descargable.
+name: Instalador
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/app-inicial]
+    paths: [package.json, .github/workflows/instalador.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: instalador
+  cancel-in-progress: true
+
+jobs:
+  instalador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar NSIS
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - run: npm ci
+      - run: npm test
+      - run: npm run instalador
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          archivo="dist/luchodev-Instalador-${version}.exe"
+          huella="$(sha256sum "$archivo" | cut -d' ' -f1)"
+          notas="Instalador de prueba para Windows 10 y 11 (64 bits). Incluye scrcpy.
+
+          Windows mostrará «editor desconocido» porque no está firmado: pulsa «Más información» y «Ejecutar de todas formas».
+
+          SHA-256: ${huella}"
+          if gh release view "v${version}" >/dev/null 2>&1; then
+            gh release upload "v${version}" "$archivo" --clobber
+          else
+            gh release create "v${version}" "$archivo" --prerelease --target "$GITHUB_SHA" --title "luchodev ${version} (prueba)" --notes "$notas"
+          fi
