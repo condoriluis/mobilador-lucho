@@ -40,6 +40,7 @@ const CONTROL = { app: 'App de teclas', propio: 'Mapeo propio', directo: 'Direct
 function jugar() {
   const d = elegido(), a = A(), b = E.bateria, activa = E.sesion.activa;
   if (!E.listo) return '<section class="tarjeta vacio"><h2>Falta scrcpy</h2><p>La instalación está incompleta. Vuelve a instalar luchodev.</p></section>';
+  if (!d && E.adb === false) return '<section class="tarjeta vacio"><h2>No se pudo buscar celulares</h2><p>El programa que habla con el celular (ADB) no arrancó. Puede que un antivirus lo esté bloqueando. Cierra otros programas de Android y vuelve a abrir luchodev.</p></section>';
   if (!d) {
     const espera = E.dispositivos.find((x) => x.estado === 'permiso');
     return `<section class="tarjeta vacio"><h2>${espera ? 'Acepta el permiso en tu celular' : 'Conecta tu celular'}</h2><p>${espera ? 'En la pantalla del celular, toca «Permitir» en el aviso de depuración USB.' : 'Usa un cable USB que transmita datos y activa la depuración USB.'}</p><button type="button" class="boton" data-tab="celulares">Ver cómo prepararlo</button></section>`;
@@ -59,7 +60,8 @@ function jugar() {
     <dl>${resumen.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join('')}</dl>
     <div class="fila suelta"><div class="nombre">Grabar esta partida</div>${sw('grabar', 'Grabar esta partida')}</div>
     <button type="button" class="jugar${activa ? ' activa' : ''}" data-jugar ${ocupada === 'jugar' || ocupada === 'terminar' ? 'disabled' : ''}>${activa ? 'Terminar' : ocupada === 'jugar' ? 'Conectando…' : 'Jugar'}</button>
-    ${activa ? '<p class="ayuda">Los cambios de ajustes se aplican en la próxima partida.</p>' : ''}
+    ${activa && E.sesion.propio ? '<button type="button" class="boton" data-volver>Volver al juego (F8)</button>' : ''}
+    ${activa ? '<p class="ayuda">Los cambios de video, audio y rendimiento se aplican en la próxima partida.</p>' : ''}
   </section></div>`;
 }
 
@@ -106,7 +108,7 @@ function editor() {
       ${p.teclas.map((x, i) => `<button type="button" class="ficha ${x.tipo}" data-ficha="${i}" data-x="${x.x}" data-y="${x.y}" data-radio="${x.tipo === 'palanca' ? x.radio : 0}" aria-pressed="${i === sel}" aria-label="${esc(x.nombre)}">${esc(x.tipo === 'palanca' ? [x.arriba, x.izquierda, x.abajo, x.derecha].map(nombreTecla).join(' ') : x.tipo === 'mira' ? 'Mira' : nombreTecla(x.tecla))}</button>`).join('')}
     </div>
     <div class="acciones"><button type="button" class="boton" data-anadir>Añadir botón</button><button type="button" class="boton" data-fondo ${ocupada === 'fondo' ? 'disabled' : ''}>${ocupada === 'fondo' ? 'Capturando…' : 'Usar la pantalla del celular'}</button><span class="ayuda">Abre el juego en el celular, captura su pantalla y arrastra cada tecla sobre su botón.</span></div>
-    <div class="filas borde">${fila('Tecla para soltar el mouse', 'Alterna entre apuntar y usar el cursor.', capturar('cursor', 'Tecla'))}${fSw('verTeclas', 'Mostrar las teclas sobre el juego', 'F1 las muestra u oculta durante la partida. F10 termina.')}${fSeg('ventana', 'Ventana del juego', '', [['normal', 'Ventana'], ['completa', 'Pantalla completa']])}</div>
+    <div class="filas borde">${fila('Tecla para soltar el mouse', 'Alterna entre apuntar y usar el cursor.', capturar('cursor', 'Tecla'))}${fSw('verTeclas', 'Mostrar las teclas sobre el juego', 'Durante la partida: F1 las muestra u oculta, F8 vuelve al juego y F10 termina.')}${fSeg('ventana', 'Ventana del juego', '', [['normal', 'Ventana'], ['completa', 'Pantalla completa']])}</div>
   </section>
   <section class="tarjeta lado">${panel}</section></div>`;
 }
@@ -198,6 +200,7 @@ document.addEventListener('click', (e) => {
   else if (d.cambia) guardar({ [d.cambia]: !A()[d.cambia] });
   else if (d.modo) pedir('modo', d.modo);
   else if ('jugar' in d) pedir(E.sesion.activa ? 'terminar' : 'jugar');
+  else if ('volver' in d) pedir('volver');
   else if (d.accion) pedir(d.accion === 'captura' ? 'captura' : 'tecla', d.accion);
   else if (d.carpeta) pedir('carpeta', d.carpeta);
   else if (d.app) pedir('abrirApp', d.app);

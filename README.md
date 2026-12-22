@@ -34,6 +34,15 @@ npm run instalador  # genera dist/luchodev-Instalador-<versión>.exe (también d
 | `electron/ajustes.js` | Valores por defecto, modos y saneado |
 | `web/` | Panel (`index.html`) y capa de teclas sobre el juego (`juego.html`) |
 
+Detalles que importan en Windows:
+
+- scrcpy se lanza a través de `cmd` oculto, igual que su lanzador oficial sin consola. Lanzarlo oculto
+  directamente escondería también la ventana del juego.
+- Con mapeo propio, una capa transparente sobre el juego recoge teclado y mouse y los envía como toques por un
+  segundo servidor de scrcpy (sin video ni audio). A pantalla completa scrcpy no cambia de tamaño; en ventana,
+  al girar el celular se reabre el video con la forma nueva.
+- Durante una partida con mapeo propio: F1 muestra u oculta las teclas, F8 devuelve el control al juego y F10 termina.
+
 Seguridad: la interfaz corre aislada (sin Node, con CSP), todas las órdenes se validan en `main.js` y los
 comandos se lanzan sin shell. scrcpy no se guarda en el repo: se descarga del sitio oficial con huella fija.
 

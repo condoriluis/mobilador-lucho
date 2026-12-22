@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { sanear, MODOS, modoActual } = require('../electron/ajustes');
-const { argumentos, leerFps, explicar, encajar, toque } = require('../electron/scrcpy');
+const { argumentos, leerFps, explicar, encajar, toque, lineaCmd } = require('../electron/scrcpy');
 const adb = require('../electron/adb');
 
 test('los ajustes inválidos vuelven a su valor por defecto', () => {
@@ -31,15 +31,25 @@ test('argumentos según el celular y el modo de control', () => {
   assert.ok(argumentos(sanear({}), { serial: 'A', sdk: 29 }).includes('--no-audio'));
   assert.ok(!argumentos(sanear({ duplicar: true }), { serial: 'A', sdk: 31 }).includes('--audio-dup'));
   assert.ok(argumentos(sanear({ duplicar: true }), { serial: 'A', sdk: 33 }).includes('--audio-dup'));
-  const propio = argumentos(sanear({ control: 'propio', ventana: 'completa', tam: '0', mando: true }), { serial: 'A', rect: { x: 1, y: 2, width: 30, height: 40 }, grabarEn: 'C:\\v\\p.mkv' });
-  for (const x of ['--window-borderless', '--window-x=1', '--window-height=40', '--gamepad=uhid', '--record=C:\\v\\p.mkv']) assert.ok(propio.includes(x), x);
+  const propio = argumentos(sanear({ control: 'propio', ventana: 'completa', tam: '0', mando: true }), { serial: 'A', rect: { x: 1, y: 2, width: 30, height: 40 }, grabarEn: 'p.mkv' });
+  for (const x of ['--window-borderless', '--window-x=1', '--window-height=40', '--gamepad=uhid', '--record=p.mkv']) assert.ok(propio.includes(x), x);
+  const completa = argumentos(sanear({ control: 'propio' }), { serial: 'A', rect: { x: 1920, y: 0, width: 9, height: 9, completa: true } });
+  assert.ok(completa.includes('--fullscreen') && completa.includes('--window-x=1920'));
+  assert.ok(!completa.some((x) => x === '--window-borderless' || x.startsWith('--window-width')));
   assert.ok(propio.includes('--keyboard=disabled') && propio.includes('--mouse=disabled'));
   assert.ok(!propio.some((x) => x === '--keyboard=uhid' || x === '--fullscreen' || x.startsWith('--max-size')));
 });
+test('línea para cmd', () => {
+  assert.equal(lineaCmd('C:\\Users\\Ana María\\scrcpy.exe', ['--serial=AB', '--record=p & q.mkv']), '""C:\\Users\\Ana María\\scrcpy.exe" "--serial=AB" "--record=p & q.mkv""');
+  assert.throws(() => lineaCmd('a', ['x" & calc']));
+});
 test('lectura de la salida de scrcpy', () => {
+  assert.equal(leerFps('INFO: 61 fps (+2 frames skipped)'), 61);
   assert.equal(leerFps('INFO: 59 fps'), 59); assert.equal(leerFps('INFO: Renderer: direct3d'), null);
   assert.match(explicar('ERROR: Device is unauthorized'), /permiso/);
   assert.match(explicar('ERROR: algo raro'), /algo raro/);
+  assert.match(explicar('INFO: Video codec: h264\nINFO: uhid keyboard\n'), /se cerró/);
+  assert.match(explicar('INFO: x\nERROR: Could not create default video encoder for av1'), /códec/);
 });
 test('el video se encaja con su proporción', () => {
   assert.deepEqual(encajar({ width: 1920, height: 1080 }, 2400, 1080), { x: 0, y: 108, width: 1920, height: 864 });

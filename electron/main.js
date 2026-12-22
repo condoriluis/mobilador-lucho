@@ -1,12 +1,12 @@
 'use strict';
 // luchodev: panel de control para jugar en la PC los juegos de un celular Android. Usa scrcpy y ADB por dentro.
-const { app, BrowserWindow, ipcMain, shell, Menu, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu, screen, globalShortcut } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 const { sanear, MODOS, modoActual } = require('./ajustes');
 const { crearAdb, ipValida, SERIAL } = require('./adb');
-const { argumentos, leerFps, explicar, encajar } = require('./scrcpy');
+const { argumentos, leerFps, explicar, encajar, lineaCmd } = require('./scrcpy');
 const { abrirControl } = require('./control');
 const paquete = require('../package.json');
 
@@ -20,8 +20,8 @@ let capa = null; // ventana transparente que recoge teclado y mouse sobre el jue
 let ajustes = sanear({});
 let archivoAjustes = '';
 const fichas = new Map(); // datos de cada celular, por número de serie
-const sesion = { activa: false, proceso: null, control: null, fps: null, serial: '', pedida: false, enfriada: false, tamano: null, caja: null };
-const estado = { dispositivos: [], bateria: null, apps: [], aviso: '', listo: fs.existsSync(binario('scrcpy')) };
+const sesion = { activa: false, proceso: null, control: null, celular: null, fps: null, serial: '', pedida: false, enfriada: false, tamano: null, caja: null, girando: false };
+const estado = { dispositivos: [], bateria: null, apps: [], aviso: '', adb: true, listo: fs.existsSync(binario('scrcpy')) };
 
 // ---------- ajustes ----------
 function cargarAjustes() {
@@ -41,7 +41,7 @@ function elegido() {
 function foto() {
   const d = elegido();
   return { ...estado, ajustes, modo: modoActual(ajustes), elegido: d ? d.serial : '', version: paquete.version,
-    sesion: { activa: sesion.activa, fps: sesion.fps, serial: sesion.serial } };
+    sesion: { activa: sesion.activa, fps: sesion.fps, serial: sesion.serial, propio: !!sesion.control } };
 }
 function avisar() { if (ventana && !ventana.isDestroyed()) ventana.webContents.send('estado', foto()); }
 function decir(texto) { estado.aviso = texto; avisar(); }
@@ -58,12 +58,12 @@ async function vigilar() {
       d.nombre = d.nombre || d.modelo || d.serial;
     }
     for (const s of fichas.keys()) if (!lista.some((d) => d.serial === s && d.estado === 'listo')) fichas.delete(s);
-    estado.dispositivos = lista;
+    estado.dispositivos = lista; estado.adb = true;
     const d = elegido();
     if (d && vuelta % 2 === 0) estado.bateria = await adb.bateria(d.serial).catch(() => null);
     if (!d) { estado.bateria = null; estado.apps = []; }
-    if (sesion.activa) await cuidarSesion();
-  } catch { estado.dispositivos = []; }
+  } catch { estado.dispositivos = []; estado.adb = false; }
+  if (sesion.activa) await cuidarSesion().catch(() => {});
   vuelta++;
   avisar();
   setTimeout(vigilar, sesion.activa ? 2000 : 3000);
@@ -80,7 +80,10 @@ async function cuidarSesion() {
   }
   if (sesion.control) {
     const tam = await adb.tamano(sesion.serial).catch(() => null);
-    if (tam && (tam.ancho !== sesion.tamano?.ancho || tam.alto !== sesion.tamano?.alto)) { sesion.tamano = tam; avisarCapa(); }
+    if (tam && !sesion.girando && (tam.ancho !== sesion.tamano?.ancho || tam.alto !== sesion.tamano?.alto)) {
+      sesion.girando = true;
+      try { await girar(tam); } finally { sesion.girando = false; }
+    }
   }
 }
 
@@ -94,31 +97,102 @@ function carpetaDe(tipo) {
   fs.mkdirSync(c, { recursive: true });
   return c;
 }
+// scrcpy mide su ventana en píxeles reales; Electron, en puntos que dependen de la escala de Windows.
 const aPixeles = (r) => (process.platform === 'win32' ? screen.dipToScreenRect(null, r) : r);
 
 /** Caja de la ventana del juego (en puntos de pantalla) cuando el mapeo es propio. */
 function cajaDelJuego(tam) {
-  const pantalla = screen.getDisplayMatching(ventana.getBounds());
-  if (ajustes.ventana === 'completa') return pantalla.bounds;
+  const pantalla = screen.getDisplayMatching(ventana && !ventana.isDestroyed() ? ventana.getBounds() : screen.getPrimaryDisplay().bounds);
+  if (ajustes.ventana === 'completa') return { ...pantalla.bounds, completa: true };
   const zona = pantalla.workArea;
   const v = encajar({ width: Math.round(zona.width * 0.9), height: Math.round(zona.height * 0.9) }, tam.ancho, tam.alto);
-  return { x: zona.x + Math.round((zona.width - v.width) / 2), y: zona.y + Math.round((zona.height - v.height) / 2), width: v.width, height: v.height };
+  return { x: zona.x + Math.round((zona.width - v.width) / 2), y: zona.y + Math.round((zona.height - v.height) / 2), width: v.width, height: v.height, completa: false };
+}
+const limites = (c) => ({ x: c.x, y: c.y, width: c.width, height: c.height });
+
+function lanzarScrcpy(args, opciones) {
+  const programa = binario('scrcpy');
+  if (process.platform !== 'win32') return spawn(programa, args, opciones);
+  return spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', lineaCmd(programa, args)], { ...opciones, windowsHide: true, windowsVerbatimArguments: true });
+}
+/** Cierra scrcpy. En Windows cuelga de cmd, así que se cierra el árbol entero. */
+function matar(proceso) {
+  if (process.platform === 'win32' && proceso.pid) execFile('taskkill', ['/PID', String(proceso.pid), '/T', '/F'], { windowsHide: true }, () => {});
+  else proceso.kill();
+}
+
+/** Abre la ventana de video de scrcpy para la partida en curso. */
+function abrirVideo() {
+  const d = sesion.celular, propio = !!sesion.control;
+  const caja = sesion.caja;
+  const rect = propio ? { ...aPixeles(limites(caja)), completa: caja.completa } : null;
+  const nombre = ajustes.grabar ? `partida-${sello()}.mkv` : '';
+  const entorno = { ...process.env, ADB: adb.ruta };
+  // Con mapeo propio la ventana de scrcpy no debe quedarse con el teclado: lo recibe la capa de luchodev.
+  if (propio) entorno.SDL_WINDOW_ACTIVATE_WHEN_SHOWN = '0';
+  // Al grabar se trabaja dentro de la carpeta de videos para pasar solo el nombre del archivo.
+  const proceso = lanzarScrcpy(argumentos(ajustes, { serial: d.serial, sdk: d.sdk, grabarEn: nombre, rect }), { cwd: nombre ? carpetaDe('videos') : carpeta, env: entorno });
+  let salida = '';
+  const leer = (trozo) => {
+    salida = (salida + trozo).slice(-6000);
+    for (const linea of String(trozo).split(/\r?\n/)) { const f = leerFps(linea); if (f !== null) sesion.fps = f; }
+  };
+  proceso.stdout.on('data', leer); proceso.stderr.on('data', leer);
+  const fin = (codigo) => {
+    if (proceso !== sesion.proceso) return; // ya fue relevado por otro
+    const pedido = proceso.pedidoCierre;
+    soltar();
+    if (!pedido && codigo) decir(explicar(salida)); else avisar();
+  };
+  proceso.on('error', () => fin(1));
+  proceso.on('exit', fin);
+  sesion.proceso = proceso;
+}
+
+/** Cierra el video y espera a que termine, sin dar por acabada la partida. */
+function cerrarVideo() {
+  return new Promise((ok) => {
+    const p = sesion.proceso;
+    sesion.proceso = null;
+    if (!p) return ok();
+    p.once('exit', () => ok());
+    matar(p);
+    setTimeout(ok, 3000);
+  });
 }
 
 function avisarCapa() {
   if (!capa || capa.isDestroyed()) return;
   capa.webContents.send('juego', { tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], verTeclas: ajustes.verTeclas });
 }
+/** La capa en pausa deja pasar los clics, para no estorbar a otras ventanas. */
+function pausa(si) {
+  if (!capa || capa.isDestroyed()) return;
+  capa.setIgnoreMouseEvents(si);
+  capa.webContents.send('juego', { pausa: si });
+}
+function volverAlJuego() {
+  if (!capa || capa.isDestroyed()) return;
+  capa.setIgnoreMouseEvents(false);
+  capa.show(); capa.moveTop(); capa.focus();
+  // Si Windows no le da el teclado, al menos vuelve a recibir clics: un clic sobre el juego termina de activarla.
+  pausa(false);
+}
 
-function abrirCapa(caja) {
-  capa = new BrowserWindow({ ...caja, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
+function abrirCapa() {
+  capa = new BrowserWindow({ ...limites(sesion.caja), frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
     fullscreenable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, backgroundColor: '#00000000', title: 'luchodev',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
-  capa.setAlwaysOnTop(true, 'screen-saver');
-  proteger(capa);
-  capa.loadFile(web('juego.html'));
-  capa.webContents.once('did-finish-load', () => { avisarCapa(); capa.focus(); });
-  capa.on('closed', () => { capa = null; if (sesion.activa) terminar(); });
+  const esta = capa;
+  esta.setAlwaysOnTop(true, 'screen-saver');
+  proteger(esta);
+  esta.loadFile(web('juego.html'));
+  esta.webContents.once('did-finish-load', () => { avisarCapa(); pausa(!esta.isFocused()); });
+  esta.on('blur', () => pausa(true));
+  esta.on('focus', () => pausa(false));
+  esta.on('closed', () => { if (capa === esta) { capa = null; if (sesion.activa) terminar(); } });
+  // F8 funciona aunque el teclado esté en otra ventana: devuelve el control al juego.
+  globalShortcut.register('F8', volverAlJuego);
 }
 
 async function jugar(silencio = false) {
@@ -129,57 +203,54 @@ async function jugar(silencio = false) {
   sesion.pedida = true;
   if (!silencio) { sesion.enfriada = false; estado.aviso = ''; }
   try {
-    const propio = ajustes.control === 'propio';
-    let rect = null;
-    if (propio) {
+    sesion.celular = d;
+    if (ajustes.control === 'propio') {
       sesion.tamano = (await adb.tamano(d.serial)) || { ancho: Math.max(d.ancho, d.alto) || 2400, alto: Math.min(d.ancho, d.alto) || 1080 };
       sesion.caja = cajaDelJuego(sesion.tamano);
-      rect = aPixeles(sesion.caja);
       sesion.control = await abrirControl(adb, d.serial, path.join(carpeta, 'scrcpy-server'), paquete.scrcpy.version);
     }
-    const grabarEn = ajustes.grabar ? path.join(carpetaDe('videos'), `partida-${sello()}.mkv`) : '';
-    const proceso = spawn(binario('scrcpy'), argumentos(ajustes, { serial: d.serial, sdk: d.sdk, grabarEn, rect }),
-      { cwd: carpeta, env: { ...process.env, ADB: adb.ruta }, windowsHide: true });
-    let salida = '';
-    const leer = (trozo) => {
-      salida = (salida + trozo).slice(-6000);
-      for (const linea of String(trozo).split(/\r?\n/)) { const f = leerFps(linea); if (f !== null) sesion.fps = f; }
-    };
-    proceso.stdout.on('data', leer); proceso.stderr.on('data', leer);
-    proceso.on('error', () => { soltar(proceso); decir('No se pudo abrir scrcpy.'); });
-    proceso.on('exit', (codigo) => {
-      const propia = proceso.pedidoCierre;
-      soltar(proceso);
-      if (!propia && codigo) decir(explicar(salida)); else avisar();
-    });
-    Object.assign(sesion, { activa: true, proceso, fps: null, serial: d.serial });
-    if (propio) {
-      abrirCapa(sesion.caja);
-      // La ventana de scrcpy aparece después y se queda con el teclado: se lo devolvemos a la capa.
-      for (const ms of [1500, 3000, 5000]) setTimeout(() => { if (capa && !capa.isDestroyed() && sesion.proceso === proceso) capa.focus(); }, ms);
-    }
+    Object.assign(sesion, { activa: true, fps: null, serial: d.serial });
+    abrirVideo();
+    if (sesion.control) abrirCapa();
   } catch (e) {
-    soltar(null);
+    soltar();
     decir(`No se pudo iniciar: ${e.message}`);
   } finally { sesion.pedida = false; }
   avisar();
 }
 
-function soltar(proceso) {
-  if (proceso && sesion.proceso && proceso !== sesion.proceso) return;
+/** El celular giró: la capa se recoloca y, si el juego va en ventana, el video se abre de nuevo con la forma nueva. */
+async function girar(tam) {
+  sesion.tamano = tam;
+  if (!sesion.caja.completa) {
+    await cerrarVideo();
+    if (!sesion.activa || !capa || capa.isDestroyed()) return;
+    sesion.caja = cajaDelJuego(tam);
+    capa.setBounds(limites(sesion.caja));
+    try { abrirVideo(); } catch (e) { soltar(); return decir(`No se pudo reabrir el video: ${e.message}`); }
+  }
+  avisarCapa();
+}
+
+/** Deja todo como antes de la partida. */
+function soltar() {
   if (sesion.control) sesion.control.cerrar();
-  Object.assign(sesion, { activa: false, proceso: null, control: null, fps: null, serial: '' });
+  const p = sesion.proceso;
+  Object.assign(sesion, { activa: false, proceso: null, control: null, fps: null, serial: '', celular: null });
+  if (p) matar(p);
+  globalShortcut.unregister('F8');
   if (capa && !capa.isDestroyed()) capa.destroy();
 }
 
 function terminar() {
   return new Promise((ok) => {
     const p = sesion.proceso;
-    if (!p) { soltar(null); avisar(); return ok(); }
+    if (!p) { soltar(); avisar(); return ok(); }
     p.pedidoCierre = true;
     p.once('exit', () => ok());
-    p.kill();
-    setTimeout(ok, 3000);
+    matar(p);
+    // Si el cierre no llega a confirmarse, la partida se da por terminada igualmente.
+    setTimeout(() => { if (sesion.proceso === p) { soltar(); avisar(); } ok(); }, 3000);
   });
 }
 
@@ -198,6 +269,7 @@ const ORDENES = {
   elegir: async (dato) => { const s = serialDe(dato); if (sesion.activa) await terminar(); ajustes.serial = s; guardarAjustes(); estado.apps = []; estado.bateria = null; return foto(); },
   jugar: async () => { await jugar(); return foto(); },
   terminar: async () => { await terminar(); return foto(); },
+  volver: () => { volverAlJuego(); },
   tecla: async (dato) => { const d = elegido(); if (d && TECLAS[dato]) await adb.tecla(d.serial, TECLAS[dato]); },
   captura: async () => {
     const d = elegido(); if (!d) throw new Error('No hay celular conectado.');

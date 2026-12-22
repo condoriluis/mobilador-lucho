@@ -45,7 +45,7 @@ function montar(dato) {
     video.append(ficha);
   });
   if (document.pointerLockElement && !mira) document.exitPointerLock();
-  decir(mira ? `Haz clic sobre el juego para apuntar con el mouse. ${nombreTecla(perfil.cursor)} lo suelta. F1 muestra las teclas. F10 termina.` : 'Haz clic sobre el juego y usa tus teclas. F1 muestra las teclas. F10 termina.', 7000);
+  decir(mira ? `Haz clic sobre el juego para apuntar con el mouse. ${nombreTecla(perfil.cursor)} lo suelta. F1 muestra las teclas. F8 vuelve al juego. F10 termina.` : 'Haz clic sobre el juego y usa tus teclas. F1 muestra las teclas. F10 termina.', 7000);
 }
 
 // ---------- palanca de movimiento ----------
@@ -130,5 +130,12 @@ document.addEventListener('pointerlockchange', () => {
 });
 window.addEventListener('blur', soltarTodo);
 window.addEventListener('resize', encajar);
-window.api.alJuego(montar);
+window.api.alJuego((dato) => {
+  if (!('pausa' in dato)) return montar(dato);
+  // En pausa la capa deja pasar los clics y solo muestra cómo volver.
+  if (dato.pausa) soltarTodo();
+  document.body.classList.toggle('pausa', dato.pausa);
+  document.getElementById('pausa').hidden = !dato.pausa;
+  if (!dato.pausa && perfil) decir(mira ? 'Haz clic sobre el juego para apuntar.' : 'Listo: usa tus teclas.', 2500);
+});
 }

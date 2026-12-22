@@ -1,7 +1,10 @@
 'use strict';
 // Traduce los ajustes a los argumentos de scrcpy y lee lo que scrcpy escribe.
 
-/** Argumentos de scrcpy para una partida. `rect` (píxeles) fija la ventana cuando el mapeo es propio. */
+/**
+ * Argumentos de scrcpy para una partida. Con mapeo propio, `rect` (en píxeles) fija la ventana:
+ * sin bordes y con ese tamaño, o a pantalla completa en el monitor de esa esquina si `rect.completa`.
+ */
 function argumentos(a, { serial, sdk = 0, grabarEn = '', rect = null }) {
   const r = [`--serial=${serial}`, '--window-title=luchodev', '--print-fps', '--disable-screensaver',
     `--video-codec=${a.codec}`, `--video-bit-rate=${a.bitrate}M`, `--max-fps=${a.fps}`];
@@ -9,7 +12,10 @@ function argumentos(a, { serial, sdk = 0, grabarEn = '', rect = null }) {
   if (a.espera !== '0') r.push(`--video-buffer=${a.espera}`);
   if (!a.gpu) r.push('--hwdec=disabled');
   if (rect) {
-    r.push('--window-borderless', `--window-x=${rect.x}`, `--window-y=${rect.y}`, `--window-width=${rect.width}`, `--window-height=${rect.height}`);
+    r.push(`--window-x=${rect.x}`, `--window-y=${rect.y}`);
+    // A pantalla completa scrcpy no cambia de tamaño al girar el celular; en ventana sí, y por eso se relanza.
+    if (rect.completa) r.push('--fullscreen');
+    else r.push('--window-borderless', `--window-width=${rect.width}`, `--window-height=${rect.height}`);
   } else {
     if (a.ajuste === 'stretched') r.push('--render-fit=stretched', '--no-window-aspect-ratio-lock');
     if (a.ventana === 'sinbordes') r.push('--window-borderless');
@@ -40,12 +46,14 @@ function leerFps(linea) {
 
 /** Explica en español el error más común que haya en la salida de scrcpy. */
 function explicar(salida) {
-  const s = salida.toLowerCase();
+  // Solo cuentan las líneas de error o aviso: las informativas también nombran códecs y teclados.
+  const graves = salida.split(/\r?\n/).filter((l) => /ERROR|WARN/.test(l)).join('\n');
+  const s = (graves || salida).toLowerCase();
   if (s.includes('unauthorized')) return 'Acepta el permiso de depuración USB en la pantalla del celular.';
   if (s.includes('inject_events') || s.includes('injecting input events')) return 'Activa «Depuración USB (ajustes de seguridad)» en las opciones de desarrollador y reinicia el celular.';
-  if (s.includes('uhid')) return 'Este celular no admite el teclado y mouse físicos. Prueba con «Mapeo propio».';
+  if (graves && s.includes('uhid')) return 'Este celular no admite el teclado y mouse físicos. Prueba con «Mapeo propio».';
   if (s.includes('could not find any adb device') || s.includes('device not found')) return 'No se encontró el celular. Revisa el cable.';
-  if (s.includes('encoder') || s.includes('codec')) return 'El celular no admite ese códec o esa calidad. Prueba con H.264 y menos FPS.';
+  if (graves && (s.includes('encoder') || s.includes('codec'))) return 'El celular no admite ese códec o esa calidad. Prueba con H.264 y menos FPS.';
   if (s.includes('more than one device')) return 'Hay varios celulares conectados. Elige uno en Celulares.';
   const error = salida.split(/\r?\n/).filter((l) => l.startsWith('ERROR')).pop();
   return error ? `No se pudo iniciar: ${error.replace(/^ERROR:\s*/, '').slice(0, 160)}` : 'La conexión con el celular se cerró.';
@@ -70,4 +78,15 @@ function toque(accion, id, x, y, ancho, alto) {
   return b;
 }
 
-module.exports = { argumentos, leerFps, explicar, encajar, toque };
+/**
+ * Línea para lanzar scrcpy con `cmd /d /s /c`, como hace su lanzador oficial sin consola: cmd queda oculto,
+ * scrcpy hereda su consola sin ventana (así sus llamadas a adb no abren ventanas negras) y la ventana del juego
+ * sí se muestra. Lanzarlo oculto directamente escondería también la ventana del juego.
+ */
+function lineaCmd(programa, args) {
+  const piezas = [programa, ...args];
+  if (piezas.some((t) => /["\r\n]/.test(t))) throw new Error('Hay una ruta o un valor con comillas.');
+  return `"${piezas.map((t) => `"${t}"`).join(' ')}"`;
+}
+
+module.exports = { argumentos, leerFps, explicar, encajar, toque, lineaCmd };
