@@ -10,6 +10,7 @@
 <body>
 <header id="marco" hidden>
   <span>Mobilador USB</span>
+  <button type="button" data-m="teclas" class="conTexto" title="Configurar las teclas (F2)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.5h13v7h-13zM4 7h1M7.500 7h1M11 7h1M5 9.500h6"/></svg>Teclas</button>
   <button type="button" data-m="menos" aria-label="Achicar la ventana" title="Achicar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
   <button type="button" data-m="mas" aria-label="Agrandar la ventana" title="Agrandar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg></button>
   <button type="button" data-m="max" aria-label="Maximizar o restaurar" title="Maximizar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5h9v9h-9z"/></svg></button>
@@ -21,13 +22,25 @@
 <div id="pausa" hidden></div>
 <div id="barra" role="toolbar" aria-label="Edición de teclas" hidden>
   <strong id="barra-titulo"></strong>
-  <button type="button" class="boton" data-b="toque">Añadir botón</button>
-  <button type="button" class="boton" data-b="macro">Añadir macro</button>
   <button type="button" class="boton" data-b="lado">Mover panel</button>
   <button type="button" class="boton" data-b="cancelar">Cancelar</button>
   <button type="button" class="boton principal" data-b="guardar">Guardar</button>
 </div>
-<aside id="panel" aria-label="Botón elegido" hidden></aside>
+<button type="button" id="flotante" title="Configurar las teclas" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.5h13v7h-13zM4 7h1M7.500 7h1M11 7h1M5 9.500h6"/></svg>Teclas</button>
+<aside id="lateral" aria-label="Controles" hidden>
+  <div class="nombre">Arrastra un control al juego</div>
+  <div id="paleta">
+    <button type="button" data-t="toque"><span class="ficha muestra">F</span>Toque</button>
+    <button type="button" data-t="palanca"><span class="ficha muestra palanca"></span>Palanca</button>
+    <button type="button" data-t="mira"><span class="ficha muestra mira">+</span>Mira</button>
+    <button type="button" data-t="macro"><span class="ficha muestra macro">M</span>Macro</button>
+  </div>
+  <div id="panel"></div>
+  <div id="general">
+    <div class="nombre">Opacidad de las teclas al jugar</div>
+    <div class="rango"><input type="range" id="opacidad" aria-label="Opacidad de las teclas al jugar" min="10" max="100" step="5" value="45"><output id="opacidad-valor">45 %</output></div>
+  </div>
+</aside>
 <script src="teclas.js"></script>
 <script src="editor.js"></script>
 <script src="juego.js"></script>

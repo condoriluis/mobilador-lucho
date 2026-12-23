@@ -6,6 +6,8 @@
 {
 const video = document.getElementById('video'), guia = document.getElementById('guia');
 const barra = document.getElementById('barra'), panel = document.getElementById('panel'), marco = document.getElementById('marco');
+const lateral = document.getElementById('lateral'), paleta = document.getElementById('paleta'), flotante = document.getElementById('flotante');
+const opacidad = document.getElementById('opacidad');
 let altoMarco = 0;
 const ABAJO = 0, ARRIBA = 1, MOVER = 2;
 const DEDO_CURSOR = 999999, DEDOS_POR_BOTON = 40, TOQUE_MS = 35;
@@ -44,6 +46,8 @@ function montar(dato) {
   marco.hidden = !altoMarco;
   document.body.style.setProperty('--marco', `${altoMarco}px`);
   document.body.style.setProperty('--teclas', String((dato.opacidad ?? 45) / 100));
+  if (document.activeElement !== opacidad) { opacidad.value = dato.opacidad ?? 45; document.getElementById('opacidad-valor').textContent = `${opacidad.value} %`; }
+  flotante.hidden = !!altoMarco || editando;
   document.getElementById('pausa').textContent = `Juego en pausa. Pulsa ${nombreTecla(atajos.volver)} para volver.`;
   encajar();
   if (editando) return; // el giro del celular no interrumpe la edición
@@ -127,7 +131,7 @@ function moverMira(e) {
   if (!mira || !apuntando) return;
   empezarMira();
   mira.px += (e.movementX / caja.width) * 100 * (mira.sx / 50);
-  mira.py += (e.movementY / caja.height) * 100 * (mira.sy / 50);
+  mira.py += (e.movementY / caja.height) * 100 * (mira.sy / 50) * (mira.invertir ? -1 : 1);
   // Al llegar al borde de su zona, el dedo se levanta y vuelve al centro para seguir girando.
   if (Math.abs(mira.px - mira.x) > 22 || Math.abs(mira.py - mira.y) > 30 || mira.px < 2 || mira.px > 98 || mira.py < 2 || mira.py > 98) {
     soltarMira(); empezarMira(); return;
@@ -146,7 +150,7 @@ function editar() {
   borrador = structuredClone(perfil);
   document.body.classList.add('editando');
   document.getElementById('barra-titulo').textContent = `Editando «${perfil.nombre}»`;
-  barra.hidden = false; panel.hidden = false;
+  barra.hidden = false; lateral.hidden = false; flotante.hidden = true;
   editor.sel = 0; editor.escucha = '';
   editor.montar(video, panel);
 }
@@ -155,7 +159,7 @@ async function dejarDeEditar(guardar) {
   const nuevo = borrador;
   editando = false; borrador = null; editor.escucha = '';
   document.body.classList.remove('editando');
-  barra.hidden = true; panel.hidden = true; panel.textContent = '';
+  barra.hidden = true; lateral.hidden = true; panel.textContent = '';
   // Se vuelve a jugar con lo nuevo al instante; el programa lo guarda y devuelve el perfil ya revisado.
   montar(guardar ? { ...ultimo, perfil: nuevo } : ultimo);
   if (guardar) {
@@ -166,14 +170,54 @@ async function dejarDeEditar(guardar) {
 marco.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-m]');
   if (!b) return;
+  if (b.dataset.m === 'teclas') return editando ? dejarDeEditar(true) : editar();
   if (b.dataset.m === 'cerrar') window.api.pedir('terminar'); else window.api.pedir('ventanaJuego', b.dataset.m);
 });
+flotante.addEventListener('click', () => editar());
+opacidad.addEventListener('input', () => { document.getElementById('opacidad-valor').textContent = `${opacidad.value} %`; });
+opacidad.addEventListener('change', () => window.api.pedir('opacidadTeclas', Number(opacidad.value)));
+
+// Paleta: cada control se arrastra hasta su sitio en el juego (o se pulsa, y aparece en el centro).
+let arrastre = null;
+function soltarControl(tipo, x, y) {
+  if (tipo === 'mira' && editor.mira() >= 0) { editor.sel = editor.mira(); editor.pintar(); return; } // solo hay una mira
+  editor.anadir(tipo, x, y, true);
+}
+paleta.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('button[data-t]');
+  if (!b) return;
+  arrastre = { tipo: b.dataset.t, x0: e.clientX, y0: e.clientY, fantasma: null, muestra: b.querySelector('.ficha') };
+  b.setPointerCapture(e.pointerId);
+});
+paleta.addEventListener('pointermove', (e) => {
+  if (!arrastre) return;
+  if (!arrastre.fantasma) {
+    if (Math.hypot(e.clientX - arrastre.x0, e.clientY - arrastre.y0) < 6) return;
+    arrastre.fantasma = arrastre.muestra.cloneNode(true);
+    arrastre.fantasma.id = 'fantasma';
+    arrastre.fantasma.className = arrastre.fantasma.className.replace('muestra', '');
+    document.body.append(arrastre.fantasma);
+  }
+  Object.assign(arrastre.fantasma.style, { left: `${e.clientX}px`, top: `${e.clientY}px`, transform: 'translate(-50%, -50%)' });
+});
+const finArrastre = (e) => {
+  const a = arrastre;
+  if (!a) return;
+  arrastre = null;
+  if (!a.fantasma) return e.type === 'pointerup' ? soltarControl(a.tipo, 50, 50) : undefined;
+  a.fantasma.remove();
+  const x = ((e.clientX - caja.x) / caja.width) * 100, y = ((e.clientY - caja.y) / caja.height) * 100;
+  // Solo cuenta si se suelta sobre el juego y no sobre la propia columna de edición.
+  if (e.type === 'pointerup' && x >= 0 && x <= 100 && y >= 0 && y <= 100 && !document.elementFromPoint(e.clientX, e.clientY)?.closest('#lateral, #barra, #marco')) soltarControl(a.tipo, x, y);
+};
+paleta.addEventListener('pointerup', finArrastre);
+paleta.addEventListener('pointercancel', finArrastre);
+
 barra.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-b]');
   if (!b) return;
   const orden = b.dataset.b;
-  if (orden === 'toque' || orden === 'macro') editor.anadir(orden);
-  if (orden === 'lado') panel.classList.toggle('izquierda');
+  if (orden === 'lado') lateral.classList.toggle('izquierda');
   if (orden === 'guardar') dejarDeEditar(true);
   if (orden === 'cancelar') dejarDeEditar(false);
 });
@@ -220,7 +264,7 @@ window.addEventListener('keyup', (e) => {
   moverPalancas();
 });
 window.addEventListener('mousedown', (e) => {
-  if (editando || !perfil || e.target.closest('#marco')) return;
+  if (editando || !perfil || e.target.closest('#marco, #flotante')) return;
   e.preventDefault();
   if (miraPendiente) return activarMira();
   // Con la mira activa, todos los botones son los que tengas asignados. Con el cursor libre, el clic izquierdo

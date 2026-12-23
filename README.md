@@ -59,6 +59,9 @@ Detalles que importan en Windows:
 - Con mapeo propio el juego se ve como una ventana normal: la capa dibuja una barra de título (mover, achicar,
   agrandar, maximizar, pantalla completa y cerrar) encima del video de scrcpy, que va sin bordes. Al moverla o
   cambiarle el tamaño, el video se reabre en el sitio nuevo.
+- El botón «Teclas» de esa barra (o F2) abre el editor en vivo: una paleta de controles (toque, palanca, mira y
+  macro) que se arrastran al juego, los datos del control elegido y la opacidad de las teclas. Cada control
+  acepta cualquier tecla, botón del mouse o la rueda.
 - Durante una partida con mapeo propio, por defecto: F1 muestra u oculta las teclas, F2 abre el editor en vivo
   (otra vez F2 guarda, Esc cancela), F8 devuelve el control al juego y F10 termina. Se cambian en Atajos.
 

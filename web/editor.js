@@ -9,7 +9,7 @@ const escaparHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&
 function completarTecla(k) {
   if (k.tipo === 'toque' || k.tipo === 'macro') k.tecla ??= '';
   if (k.tipo === 'palanca') Object.assign(k, { radio: k.radio ?? 11, arriba: k.arriba ?? 'KeyW', abajo: k.abajo ?? 'KeyS', izquierda: k.izquierda ?? 'KeyA', derecha: k.derecha ?? 'KeyD' });
-  if (k.tipo === 'mira') Object.assign(k, { sx: k.sx ?? 50, sy: k.sy ?? 45 });
+  if (k.tipo === 'mira') Object.assign(k, { sx: k.sx ?? 50, sy: k.sy ?? 45, invertir: k.invertir ?? false });
   if (k.tipo === 'macro') Object.assign(k, { modo: k.modo ?? 'juntos', pausa: k.pausa ?? 80, repetir: k.repetir ?? false, puntos: k.puntos ?? [] });
   return k;
 }
@@ -51,10 +51,15 @@ class EditorTeclas {
     fn(p, p.teclas[this.sel]);
     this.escribir(p);
   }
-  anadir(tipo) {
-    this.escucha = '';
-    this.cambiar((p) => { this.sel = p.teclas.push(completarTecla({ tipo, nombre: tipo === 'macro' ? 'Macro' : 'Nuevo botón', x: 50, y: 50 })) - 1; });
+  /** Añade un control en ese punto del mapa. Con `pedirTecla`, queda esperando la tecla que lo activará. */
+  anadir(tipo, x = 50, y = 50, pedirTecla = false) {
+    const nombre = { toque: 'Nuevo botón', palanca: 'Moverse', mira: 'Apuntar', macro: 'Macro' }[tipo];
+    this.escucha = pedirTecla && (tipo === 'toque' || tipo === 'macro') ? 'tecla' : '';
+    const lugar = (v, min, max) => Math.round(Math.min(max, Math.max(min, v)) * 10) / 10;
+    this.cambiar((p) => { this.sel = p.teclas.push(completarTecla({ tipo, nombre, x: lugar(x, 2, 98), y: lugar(y, 4, 96) })) - 1; });
   }
+  /** Índice de la mira del perfil, o -1: solo puede haber una. */
+  mira() { return this.leer().teclas.findIndex((k) => k.tipo === 'mira'); }
 
   // ---------- dibujo ----------
   ficha(k, i, punto) {
@@ -88,7 +93,7 @@ class EditorTeclas {
   htmlPanel(p) {
     const k = p.teclas[this.sel];
     if (!k) return '<p class="ayuda">Añade un botón para empezar.</p>';
-    const captar = (campo, titulo) => `<button type="button" class="boton capta" data-e="escucha" data-v="${campo}" aria-pressed="${this.escucha === campo}">${titulo}: ${this.escucha === campo ? 'pulsa una tecla o un botón del mouse…' : escaparHtml(nombreTecla(k[campo]))}</button>`;
+    const captar = (campo, titulo) => `<button type="button" class="boton capta" data-e="escucha" data-v="${campo}" aria-pressed="${this.escucha === campo}">${titulo}: ${this.escucha === campo ? 'pulsa una tecla o un botón del mouse…' : escaparHtml(nombreTecla(campo === 'cursor' ? p.cursor : k[campo]))}</button>`;
     const rango = (campo, titulo, min, max, paso, u) => `<div class="nombre">${titulo}</div><div class="rango"><input type="range" aria-label="${titulo}" min="${min}" max="${max}" step="${paso}" value="${k[campo]}" data-c="${campo}" data-u="${u}"><output>${k[campo]}${u}</output></div>`;
     const raton = '<p class="ayuda">Vale cualquier tecla, botón del mouse (también los laterales) o la rueda. Esc cancela.</p>';
     const usan = (o) => [o.tecla, o.arriba, o.abajo, o.izquierda, o.derecha].filter(Boolean);
@@ -96,7 +101,8 @@ class EditorTeclas {
     let cuerpo = '';
     if (k.tipo === 'toque') cuerpo = captar('tecla', 'Tecla') + raton;
     if (k.tipo === 'palanca') cuerpo = captar('arriba', 'Arriba') + captar('abajo', 'Abajo') + captar('izquierda', 'Izquierda') + captar('derecha', 'Derecha') + rango('radio', 'Recorrido', 3, 30, 1, ' %');
-    if (k.tipo === 'mira') cuerpo = '<p class="ayuda">Mueve la cámara con el mouse. Colócala en una zona libre de botones.</p>' + rango('sx', 'Sensibilidad horizontal', 1, 100, 1, ' %') + rango('sy', 'Sensibilidad vertical', 1, 100, 1, ' %');
+    if (k.tipo === 'mira') cuerpo = '<p class="ayuda">Mueve la cámara con el mouse. Colócala en una zona libre de botones, a la derecha.</p>' + captar('cursor', 'Activar o soltar la mira') + rango('sx', 'Sensibilidad horizontal', 1, 100, 1, ' %') + rango('sy', 'Sensibilidad vertical', 1, 100, 1, ' %')
+      + `<div class="fila suelta"><div class="nombre">Invertir arriba y abajo</div><button type="button" class="sw" role="switch" aria-checked="${k.invertir === true}" aria-label="Invertir arriba y abajo" data-e="invertir"><span></span></button></div>`;
     if (k.tipo === 'macro') {
       cuerpo = `${captar('tecla', 'Tecla')}${raton}
       <div class="seg" role="group" aria-label="Cómo toca">${[['juntos', 'Todo a la vez'], ['secuencia', 'Uno tras otro']].map(([v, t]) => `<button type="button" data-e="modo" data-v="${v}" aria-pressed="${k.modo === v}">${t}</button>`).join('')}</div>
@@ -122,6 +128,7 @@ class EditorTeclas {
     if (orden === 'tipo') this.cambiar((_, k) => { k.tipo = v; completarTecla(k); });
     if (orden === 'modo') this.cambiar((_, k) => { k.modo = v; });
     if (orden === 'repetir') this.cambiar((_, k) => { k.repetir = !k.repetir; });
+    if (orden === 'invertir') this.cambiar((_, k) => { k.invertir = !k.invertir; });
     if (orden === 'mas') this.cambiar((_, k) => { const n = k.puntos.length; k.puntos.push({ x: Math.min(96, k.x + 6 * (n + 1)), y: k.y }); });
     if (orden === 'menos') this.cambiar((_, k) => { k.puntos.pop(); });
     if (orden === 'quitar') this.cambiar((p) => { p.teclas.splice(this.sel, 1); this.sel = 0; });
@@ -139,7 +146,8 @@ class EditorTeclas {
   /** Guarda lo pulsado en el campo que estaba esperando. */
   captar(codigo) {
     const campo = this.escucha; this.escucha = '';
-    this.cambiar((_, k) => { k[campo] = codigo; });
+    // La tecla de la mira es del perfil entero; las demás, del botón elegido.
+    this.cambiar((p, k) => { if (campo === 'cursor') p.cursor = codigo; else k[campo] = codigo; });
   }
   alPulsarMouse(e) {
     if (!this.escucha || !this.panel || !this.panel.isConnected) return;

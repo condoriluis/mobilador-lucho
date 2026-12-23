@@ -328,6 +328,8 @@ const ORDENES = {
     }
     return foto();
   },
+  // La capa del juego ajusta la transparencia de sus teclas desde el editor en vivo.
+  opacidadTeclas: (dato) => { ajustes = sanear({ opacidad: Number(dato) }, ajustes); guardarAjustes(); avisarCapa(); avisar(); },
   // Botones de la barra de título del juego.
   ventanaJuego: (dato) => {
     const paso = { menos: -10, mas: 10 }[dato];
@@ -415,7 +417,7 @@ else {
     cargarAjustes();
     ipcMain.handle('orden', async (evento, orden, dato) => {
       const desdeCapa = esDe(evento, capa);
-      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego'].includes(orden))) return { error: 'No permitido.' };
+      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego', 'opacidadTeclas'].includes(orden))) return { error: 'No permitido.' };
       if (!Object.hasOwn(ORDENES, orden)) return { error: 'Orden desconocida.' };
       try { return { dato: await ORDENES[orden](dato) }; } catch (e) { return { error: e.message || 'Algo falló.' }; }
     });
