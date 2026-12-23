@@ -83,7 +83,7 @@ function crearAdb(ruta) {
     dispositivos: async () => leerDispositivos(await correr(['devices', '-l'], { espera: 15000 })),
     info: async (s) => leerInfo(await correr(en(s, 'shell', 'getprop ro.product.manufacturer; getprop ro.product.model; getprop ro.build.version.release; getprop ro.build.version.sdk; wm size'))),
     bateria: async (s) => leerBateria(await correr(en(s, 'shell', 'dumpsys', 'battery'))),
-    tamano: async (s, real) => leerTamano(await correr(en(s, 'shell', 'dumpsys window displays | grep -E "mDisplayId=|cur="')), real),
+    tamano: async (s, real) => leerTamano(await correr(en(s, 'shell', 'dumpsys window displays | grep -m6 -E "mDisplayId=|cur="')), real),
     apps: async (s) => leerApps(await correr(en(s, 'shell', 'pm', 'list', 'packages'))),
     /** true si esa app tiene algún proceso en marcha en el celular. */
     corriendo: async (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) return false; return (await correr(en(s, 'shell', 'pidof', paquete)).catch(() => '')).trim() !== ''; },

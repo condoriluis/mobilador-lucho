@@ -13,6 +13,29 @@ function puertoLibre() {
   });
 }
 
+/**
+ * Guardián de los dedos. El celular solo entiende secuencias con sentido: apoyar, mover, levantar. Un «levantar» de un
+ * dedo que no estaba apoyado se toma como un dedo nuevo y deja el control táctil corrupto (el joystick se vuelve loco).
+ * Por eso todo pasa por aquí y lo que no tiene sentido se descarta o se corrige, venga de donde venga.
+ */
+const MAX_DEDOS = 10; // los que admite el servidor de scrcpy a la vez
+function crearDedos() {
+  const apoyados = new Map();
+  return {
+    apoyados,
+    /** Devuelve la acción que de verdad hay que enviar (0 apoyar, 1 levantar, 2 mover) o null si no hay que enviar nada. */
+    paso(accion, id, datos) {
+      const esta = apoyados.has(id);
+      if (accion === 1) { if (!esta) return null; apoyados.delete(id); return 1; }
+      if (accion === 2) { if (!esta) return null; apoyados.set(id, datos); return 2; }
+      if (esta) { apoyados.set(id, datos); return 2; } // ya estaba apoyado: es un movimiento
+      if (apoyados.size >= MAX_DEDOS) return null;
+      apoyados.set(id, datos);
+      return 0;
+    },
+  };
+}
+
 /** Conecta y espera el byte de saludo: con `adb forward` el puerto acepta aunque el celular aún no escuche. */
 function intentar(puerto) {
   return new Promise((ok, mal) => {
@@ -37,15 +60,17 @@ async function abrirControl(adb, serial, servidor, version, alFallar = () => {})
   const proceso = spawn(adb.ruta, adb.en(serial, 'shell', `CLASSPATH=${DESTINO}`, 'app_process', '/', 'com.genymobile.scrcpy.Server', version,
     `scid=${scid}`, 'log_level=warn', 'video=false', 'audio=false', 'control=true', 'tunnel_forward=true', 'cleanup=false',
     'send_device_meta=false', 'send_dummy_byte=true', 'power_on=false', 'clipboard_autosync=false'), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-  let enchufe = null, cerrado = false, avisado = false;
+  let enchufe = null, cerrado = false, avisado = false, muerto = false, dicho = '';
   // Dedos que siguen apoyados, con su último sitio: hay que levantarlos antes de irse o se quedan pegados en el celular.
-  const apoyados = new Map();
+  const dedos = crearDedos(), apoyados = dedos.apoyados;
   // El servidor escribe aquí sus errores. El más común: el celular no deja simular toques.
   const leer = (trozo) => {
+    dicho = (dicho + trozo).slice(-300);
     if (!avisado && /INJECT_EVENTS|Injecting input events/i.test(String(trozo))) { avisado = true; alFallar('permiso'); }
   };
   proceso.stdout.on('data', leer); proceso.stderr.on('data', leer);
-  proceso.on('exit', () => { if (!cerrado) alFallar('cerrado'); });
+  proceso.on('exit', () => { muerto = true; if (!cerrado) alFallar('cerrado'); });
+  proceso.on('error', () => { muerto = true; });
   /** Levanta todos los dedos que sigan apoyados. */
   const soltarTodo = () => {
     if (!enchufe || enchufe.destroyed) return;
@@ -64,11 +89,12 @@ async function abrirControl(adb, serial, servidor, version, alFallar = () => {})
     adb.correr(adb.en(serial, 'shell', 'rm', '-f', DESTINO)).catch(() => {}); // no se deja nada en el celular
   };
   try {
-    for (let i = 0; i < 30 && !enchufe; i++) {
+    // Si el servidor de toques ya murió no tiene sentido seguir llamando.
+    for (let i = 0; i < 30 && !enchufe && !muerto; i++) {
       enchufe = await intentar(puerto).catch(() => null);
       if (!enchufe) await new Promise((r) => setTimeout(r, 200));
     }
-    if (!enchufe) throw new Error('El celular no aceptó el canal de toques.');
+    if (!enchufe) throw new Error(`El celular no aceptó el canal de toques.${dicho.trim() ? ` Dijo: ${dicho.trim().split(/\r?\n/).pop().slice(0, 160)}` : ''}`);
   } catch (e) { cerrar(); throw e; }
   enchufe.setNoDelay(true);
   enchufe.on('data', () => {});
@@ -78,10 +104,10 @@ async function abrirControl(adb, serial, servidor, version, alFallar = () => {})
     /** x e y van de 0 a 1 sobre la pantalla del celular en su giro actual. */
     tocar(accion, id, x, y, ancho, alto) {
       if (!enchufe || enchufe.destroyed) return;
-      if (accion === 1) apoyados.delete(id); else apoyados.set(id, { x: x * ancho, y: y * alto, ancho, alto });
-      enchufe.write(toque(accion, id, x * ancho, y * alto, ancho, alto));
+      const real = dedos.paso(accion, id, { x: x * ancho, y: y * alto, ancho, alto });
+      if (real !== null) enchufe.write(toque(real, id, x * ancho, y * alto, ancho, alto));
     },
   };
 }
 
-module.exports = { abrirControl };
+module.exports = { abrirControl, crearDedos };

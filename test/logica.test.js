@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { sanear, MODOS, modoActual } = require('../electron/ajustes');
 const { argumentos, leerFps, explicar, encajar, toque, lineaCmd } = require('../electron/scrcpy');
 const adb = require('../electron/adb');
+const { crearDedos } = require('../electron/control');
 
 test('los ajustes inválidos vuelven a su valor por defecto', () => {
   const a = sanear({ fps: '999', bitrate: 500, audio: 'sí', control: 'rm -rf', perfiles: 'x', serial: 'a\u0000b' });
@@ -78,6 +79,20 @@ test('mensaje de toque de 32 bytes', () => {
   assert.equal(b.readBigUInt64BE(2), 7n); assert.equal(b.readInt32BE(10), 1200); assert.equal(b.readInt32BE(14), 540);
   assert.equal(b.readUInt16BE(18), 2400); assert.equal(b.readUInt16BE(22), 0xffff);
   assert.equal(toque(1, 7, 0, 0, 1, 1).readUInt16BE(22), 0);
+});
+test('el guardián de dedos nunca deja pasar una secuencia sin sentido', () => {
+  const d = crearDedos(); const p = (accion, id) => d.paso(accion, id, {});
+  assert.equal(p(1, 5), null, 'levantar un dedo que no estaba apoyado');
+  assert.equal(p(2, 5), null, 'mover un dedo que no estaba apoyado');
+  assert.equal(p(0, 5), 0);
+  assert.equal(p(0, 5), 2, 'apoyar dos veces es un movimiento');
+  assert.equal(p(2, 5), 2);
+  assert.equal(p(1, 5), 1);
+  assert.equal(p(1, 5), null, 'levantar dos veces');
+  for (let i = 0; i < 10; i++) assert.equal(p(0, 100 + i), 0);
+  assert.equal(p(0, 999), null, 'más dedos de los que admite el celular');
+  assert.equal(p(1, 999), null);
+  assert.equal(d.apoyados.size, 10);
 });
 test('lectura de ADB', () => {
   const lista = adb.leerDispositivos('List of devices attached\nR58M12ABC\tdevice product:x model:SM_A525M device:a transport_id:1\n192.168.1.20:5555\tdevice model:Pixel_7\nXYZ\tunauthorized transport_id:3\n\n');

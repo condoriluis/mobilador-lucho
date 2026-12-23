@@ -32,14 +32,15 @@ let E = null, tab = 'jugar', fondo = '', escucha = '', nota = '', ocupada = '';
 async function pedir(orden, dato) {
   if (LENTAS.includes(orden)) { ocupada = orden; pintar(); }
   const r = await window.api.pedir(orden, dato);
-  ocupada = '';
+  if (LENTAS.includes(orden)) ocupada = '';
   if (r.error) { nota = r.error; notaBuena = false; }
   else if (r.dato && r.dato.ajustes) { E = r.dato; nota = ''; }
   else if (typeof r.dato === 'string' && !r.dato.startsWith('data:')) {
     nota = r.dato; notaBuena = true;
     clearTimeout(relojNota); relojNota = setTimeout(() => { if (notaBuena) { nota = ''; pintar(); } }, 4500);
   }
-  pintar();
+  // Las consultas que nadie pidió con un clic no redibujan encima de lo que estés escribiendo o arrastrando.
+  if (orden === 'apps' && quieto()) pendientePintar = true; else pintar();
   return r.error ? null : r.dato;
 }
 const guardar = (cambio) => pedir('guardar', cambio);
@@ -229,7 +230,15 @@ function colocar() {
   escena.style.aspectRatio = escena.dataset.proporcion;
   editorTeclas.montar(escena, $('#panel-tecla'));
 }
-const quieto = () => editorTeclas.ocupado || escucha || (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName));
+// Con el botón del mouse bajado no se redibuja: cambiar el botón a medio clic haría que el clic no llegara.
+let pulsando = false, pendientePintar = false;
+document.addEventListener('pointerdown', () => { pulsando = true; }, true);
+for (const fin of ['pointerup', 'pointercancel']) document.addEventListener(fin, () => {
+  pulsando = false;
+  editorTeclas.alSoltar(); // un arrastre soltado fuera del mapa también termina
+  if (pendientePintar) setTimeout(() => { if (pendientePintar && !quieto()) { pendientePintar = false; pintar(); } }, 0);
+}, true);
+const quieto = () => pulsando || editorTeclas.ocupado || escucha || (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName));
 
 function cambiarPerfiles(fn, indice) {
   const perfiles = structuredClone(A().perfiles);
@@ -296,7 +305,7 @@ window.api.alCambiar((estado) => {
   const texto = JSON.stringify(estado);
   if (texto === ultima) return;
   E = estado;
-  if (!quieto()) { ultima = texto; pintar(); }
+  if (!quieto()) { ultima = texto; pintar(); } else pendientePintar = true;
 });
 window.api.pedir('estado').then((r) => { E = r.dato; pintar(); });
 }

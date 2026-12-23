@@ -13,8 +13,9 @@ const ABAJO = 0, ARRIBA = 1, MOVER = 2;
 const DEDO_CURSOR = 999999, DEDOS_POR_BOTON = 40, TOQUE_MS = 35;
 let atajos = { teclas: 'F1', editar: 'F2', volver: 'F8', terminar: 'F10' };
 let ultimo = null, perfil = null, tamano = null, caja = { x: 0, y: 0, width: 1, height: 1 };
+let enPausa = false, clicEnPausa = false;
 let porTecla = new Map(), palancas = [], mira = null, apuntando = false, miraPendiente = false, cursorAbajo = false, relojGuia = 0;
-let editando = false, borrador = null;
+let editando = false, borrador = null, indiceBorrador = 0;
 const pulsadas = new Set();
 
 const tocar = (accion, id, x, y) => window.api.toque(accion, id, x / 100, y / 100);
@@ -48,7 +49,7 @@ function montar(dato) {
   document.body.style.setProperty('--teclas', String((dato.opacidad ?? 45) / 100));
   if (document.activeElement !== opacidad) { opacidad.value = dato.opacidad ?? 45; document.getElementById('opacidad-valor').textContent = `${opacidad.value} %`; }
   flotante.hidden = !!altoMarco || editando;
-  document.getElementById('pausa').textContent = `Juego en pausa. Pulsa ${nombreTecla(atajos.volver)} para volver.`;
+  document.getElementById('pausa').textContent = `Juego en pausa. Haz clic aquí o pulsa ${nombreTecla(atajos.volver)} para volver.`;
   encajar();
   if (editando) return; // el giro del celular no interrumpe la edición
   soltarTodo();
@@ -61,7 +62,7 @@ function montar(dato) {
     Object.assign(ficha.style, { left: `${k.x}%`, top: `${k.y}%` });
     const b = { ...k, id: (i + 1) * DEDOS_POR_BOTON, ficha, abajo: false };
     if (k.tipo === 'toque' || k.tipo === 'macro') { if (!k.tecla) return; ficha.textContent = nombreTecla(k.tecla); porTecla.set(k.tecla, b); }
-    if (k.tipo === 'palanca') { b.lista = false; ficha.style.height = `${k.radio * 2}%`; for (const t of [k.arriba, k.izquierda, k.abajo, k.derecha]) { const letra = document.createElement('i'); letra.textContent = nombreTecla(t); ficha.append(letra); } palancas.push(Object.assign(b, { activa: false, px: k.x, py: k.y })); }
+    if (k.tipo === 'palanca') { b.lista = false; b.turno = 0; ficha.style.height = `${k.radio * 2}%`; for (const t of [k.arriba, k.izquierda, k.abajo, k.derecha]) { const letra = document.createElement('i'); letra.textContent = nombreTecla(t); ficha.append(letra); } palancas.push(Object.assign(b, { activa: false, px: k.x, py: k.y })); }
     if (k.tipo === 'mira') { if (mira) return; ficha.hidden = true; mira = Object.assign(b, { activa: false, px: k.x, py: k.y }); }
     video.append(ficha);
   });
@@ -76,10 +77,11 @@ function montar(dato) {
 // rápidos, porque hay juegos que no reconocen el salto de golpe y dejan la palanca trabada.
 const RAMPA = [0.45, 0.8, 1], RAMPA_MS = 9;
 async function arrancarPalanca(p) {
+  const turno = ++p.turno; // si se suelta y se vuelve a pulsar enseguida, el arranque anterior se abandona
   tocar(ABAJO, p.id, p.x, p.y);
   for (const f of RAMPA) {
     await esperar(RAMPA_MS);
-    if (!p.activa) return;
+    if (!p.activa || p.turno !== turno) return;
     p.px = p.x + (p.ox - p.x) * f; p.py = p.y + (p.oy - p.y) * f;
     tocar(MOVER, p.id, p.px, p.py);
   }
@@ -160,7 +162,7 @@ function empezarMira() {
 }
 function soltarMira() { if (mira && mira.activa) { mira.activa = false; tocar(ARRIBA, mira.id, mira.px, mira.py); } }
 function enviarMira() {
-  if (!mira || !apuntando || recentrando || (!pendX && !pendY)) return;
+  if (!mira || !apuntando || enPausa || recentrando || (!pendX && !pendY)) return;
   ultimoEnvio = performance.now();
   empezarMira();
   mira.px += (pendX / caja.width) * 100 * (mira.sx / 50);
@@ -177,7 +179,7 @@ function enviarMira() {
 }
 /** Suma el movimiento del mouse y lo envía, como mucho, cada pocos milisegundos. */
 function moverMira(e) {
-  if (!mira || !apuntando) return;
+  if (!mira || !apuntando || enPausa) return;
   pendX += e.movementX; pendY += e.movementY;
   if (performance.now() - ultimoEnvio >= MIRA_MS) enviarMira();
 }
@@ -192,7 +194,7 @@ function editar() {
   if (document.pointerLockElement) document.exitPointerLock();
   soltarTodo();
   editando = true;
-  borrador = structuredClone(perfil);
+  borrador = structuredClone(perfil); indiceBorrador = ultimo.indice; // se guardará en este perfil, aunque el panel elija otro
   document.body.classList.add('editando');
   document.getElementById('barra-titulo').textContent = `Editando «${perfil.nombre}»`;
   barra.hidden = false; lateral.hidden = false; flotante.hidden = true;
@@ -201,6 +203,8 @@ function editar() {
 }
 async function dejarDeEditar(guardar) {
   if (!editando) return;
+  // Un nombre o un valor a medio escribir se da por terminado antes de guardar.
+  if (guardar && document.activeElement && panel.contains(document.activeElement)) document.activeElement.blur();
   const nuevo = borrador;
   editando = false; borrador = null; editor.escucha = '';
   document.body.classList.remove('editando');
@@ -208,7 +212,7 @@ async function dejarDeEditar(guardar) {
   // Se vuelve a jugar con lo nuevo al instante; el programa lo guarda y devuelve el perfil ya revisado.
   montar(guardar ? { ...ultimo, perfil: nuevo } : ultimo);
   if (guardar) {
-    const r = await window.api.pedir('guardarPerfil', nuevo);
+    const r = await window.api.pedir('guardarPerfil', { indice: indiceBorrador, perfil: nuevo });
     decir(r && r.error ? `No se pudo guardar: ${r.error}` : 'Teclas guardadas.', 2500);
   }
 }
@@ -292,13 +296,17 @@ const enVideo = (e) => [((e.clientX - caja.x) / caja.width) * 100, ((e.clientY -
 
 window.addEventListener('keydown', (e) => {
   if (editando) {
-    // Editando se puede escribir con normalidad; solo se atienden guardar y cancelar.
-    if (e.code === atajos.editar) { e.preventDefault(); dejarDeEditar(true); }
-    else if (e.code === 'Escape') { e.preventDefault(); dejarDeEditar(false); }
+    // Editando se puede escribir con normalidad; solo se atienden guardar y cancelar, y una sola vez por pulsación.
+    if (e.code === atajos.editar) { e.preventDefault(); if (!e.repeat) dejarDeEditar(true); }
+    else if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) dejarDeEditar(false); }
     return;
   }
   e.preventDefault();
-  if (e.repeat || !perfil) return;
+  if (!perfil || enPausa) return;
+  // Una tecla mantenida repite su pulsación. Los atajos y la tecla de la mira actúan una sola vez; una tecla del
+  // juego solo se atiende de nuevo si la app la creía suelta (tras una pausa, por ejemplo).
+  const esAtajo = e.code === 'F11' || e.code === perfil.cursor || Object.values(atajos).includes(e.code);
+  if (e.repeat && (esAtajo || pulsadas.has(e.code))) return;
   // Los atajos van antes que las teclas del juego.
   if (e.code === atajos.terminar) return window.api.pedir('terminar');
   if (e.code === atajos.teclas) return document.body.classList.toggle('ocultas');
@@ -316,8 +324,9 @@ window.addEventListener('keyup', (e) => {
   boton(e.code, false);
   moverPalancas();
 });
+document.getElementById('pausa').addEventListener('click', () => window.api.pedir('volver'));
 window.addEventListener('mousedown', (e) => {
-  if (editando || !perfil || e.target.closest('#marco, #flotante')) return;
+  if (editando || enPausa || !perfil || e.target.closest('#marco, #flotante, #pausa')) return;
   e.preventDefault();
   if (miraPendiente) return activarMira();
   // Con la mira activa, todos los botones son los que tengas asignados. Con el cursor libre, el clic izquierdo
@@ -333,11 +342,18 @@ window.addEventListener('mouseup', (e) => {
   if (cursorAbajo && e.button === 0) { const [x, y] = enVideo(e); cursorAbajo = false; tocar(ARRIBA, DEDO_CURSOR, x, y); }
 });
 // Con la mira, cada movimiento del mouse cuenta: `pointerrawupdate` los entrega todos, no uno por cuadro.
-const CRUDO = 'onpointerrawupdate' in window;
-if (CRUDO) window.addEventListener('pointerrawupdate', (e) => { if (!editando && apuntando) moverMira(e); });
+// Si el sistema no los entrega con el mouse capturado, se sigue usando el movimiento normal: la mira nunca se queda quieta.
+let crudoLlega = false;
+window.addEventListener('pointerrawupdate', (e) => {
+  if (editando || !apuntando) return;
+  if (e.movementX || e.movementY) crudoLlega = true;
+  if (crudoLlega) moverMira(e);
+});
 window.addEventListener('mousemove', (e) => {
   if (editando) return;
-  if (apuntando) { if (!CRUDO) moverMira(e); return; }
+  if (apuntando) { if (!crudoLlega) moverMira(e); return; }
+  // En pausa, la capa solo recibe clics mientras el mouse está sobre su barra o sobre «Volver al juego».
+  if (enPausa) { const encima = !!e.target.closest?.('#marco, #pausa'); if (encima !== clicEnPausa) { clicEnPausa = encima; window.api.pedir('capaClic', encima); } return; }
   if (cursorAbajo) { const [x, y] = enVideo(e); tocar(MOVER, DEDO_CURSOR, x, y); }
 });
 window.addEventListener('contextmenu', (e) => { if (!editando) e.preventDefault(); });
@@ -345,7 +361,11 @@ document.addEventListener('pointerlockchange', () => {
   apuntando = document.pointerLockElement === document.body;
   document.body.style.cursor = apuntando ? 'none' : 'default';
   // Cada vez que el mouse queda capturado se recuerda cómo recuperarlo.
-  if (apuntando) { if (perfil) decir(`Apuntando. ${nombreTecla(perfil.cursor)} o Esc muestran el cursor.`, 4000); pendX = 0; pendY = 0; empezarMira(); if (!relojCuadro) relojCuadro = requestAnimationFrame(cuadroMira); return; }
+  if (apuntando) {
+    // Si se activó con el clic izquierdo aún pulsado, ese dedo se levanta: ya no es un toque directo.
+    if (cursorAbajo) { cursorAbajo = false; tocar(ARRIBA, DEDO_CURSOR, 50, 50); }
+    if (perfil) decir(`Apuntando. ${nombreTecla(perfil.cursor)} o Esc muestran el cursor.`, 4000); pendX = 0; pendY = 0; empezarMira(); if (!relojCuadro) relojCuadro = requestAnimationFrame(cuadroMira); return;
+  }
   soltarMira();
   for (const c of ['Mouse0', 'Mouse1', 'Mouse2', 'Mouse3', 'Mouse4']) boton(c, false);
   if (perfil && !editando) decir(`Cursor libre: tus clics tocan la pantalla. ${nombreTecla(perfil.cursor)} vuelve a la mira.`, 3500);
@@ -355,7 +375,9 @@ window.addEventListener('resize', encajar);
 window.api.alJuego((dato) => {
   if (!('pausa' in dato)) return montar(dato);
   // En pausa la capa deja pasar los clics y solo muestra cómo volver.
-  if (dato.pausa) soltarTodo();
+  // En pausa no se toca nada: se sueltan los dedos y el mouse, y las teclas dejan de contar hasta volver.
+  if (dato.pausa) { soltarTodo(); if (document.pointerLockElement) document.exitPointerLock(); }
+  enPausa = dato.pausa; clicEnPausa = false;
   document.body.classList.toggle('pausa', dato.pausa);
   document.getElementById('pausa').hidden = !dato.pausa;
   if (!dato.pausa && perfil && !editando) decir(mira ? `De vuelta en el juego. ${nombreTecla(perfil.cursor)} activa la mira.` : 'De vuelta en el juego.', 2500);
