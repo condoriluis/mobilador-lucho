@@ -26,6 +26,7 @@ Copyright (c) Electron contributors. Licencia MIT. Incluye Chromium y Node.js, c
 
 Mobilador USB para Android incluye `scrcpy-server`, de Genymobile y Romain Vimont, bajo Apache 2.0, sin modificar:
 lo usa para simular los toques en la pantalla.
+También incluye la biblioteca de **Shizuku** (`dev.rikka.shizuku`), de RikkaApps, bajo Apache 2.0, para activar sin PC.
 
 ## Otros nombres
 

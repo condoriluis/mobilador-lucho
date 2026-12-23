@@ -30,7 +30,11 @@ public class Principal extends Activity implements Enlace.Oyente {
     private Enlace enlace;
     private LinearLayout cuerpo;
     private String problemaArchivos = "";
-    private boolean visible;
+    private boolean visible, activando;
+    private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener alPermitir = (pedido, resultado) -> {
+        if (pedido != SinPc.PEDIDO) return;
+        if (resultado == android.content.pm.PackageManager.PERMISSION_GRANTED) activarSinPc(); else decir("Sin ese permiso, Shizuku no puede activar el servicio.");
+    };
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -49,12 +53,44 @@ public class Principal extends Activity implements Enlace.Oyente {
         // Deja listos los archivos que usa la activación desde la PC.
         new Thread(() -> { final String r = Datos.prepararArchivos(getApplicationContext()); runOnUiThread(() -> { problemaArchivos = r; if (visible) pintar(); }); }).start();
         Datos.llave(this);
+        try { rikka.shizuku.Shizuku.addRequestPermissionResultListener(alPermitir); } catch (Throwable t) { /* sin Shizuku no hay nada que escuchar */ }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 1);
     }
 
     @Override protected void onResume() { super.onResume(); visible = true; enlace.usar(this, this); pintar(); }
     @Override protected void onPause() { visible = false; enlace.dejar(this, this); super.onPause(); }
+
+    @Override protected void onDestroy() { try { rikka.shizuku.Shizuku.removeRequestPermissionResultListener(alPermitir); } catch (Throwable t) { /* nada */ } super.onDestroy(); }
+
+    /** Activa el servicio desde el propio celular, con Shizuku. Cada caso explica el paso que falta. */
+    private void activarSinPc() {
+        if (activando) return;
+        if (!SinPc.instalado(this)) {
+            new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("Activar sin PC")
+                    .setMessage("Hace falta la app Shizuku (gratis y de código abierto) y Android 11 o superior.\n\n1. Instala Shizuku desde Google Play.\n2. Ábrela y sigue «Iniciar mediante depuración inalámbrica»: te pide activar las Opciones de desarrollador y emparejar con un código, con el wifi encendido.\n3. Vuelve aquí y pulsa otra vez «Activar sin PC».\n\nHay que iniciar Shizuku de nuevo cada vez que el celular se reinicia.")
+                    .setNegativeButton("Cerrar", null)
+                    .setPositiveButton("Buscar Shizuku", (d, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + SinPc.SHIZUKU))); } catch (Exception e) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + SinPc.SHIZUKU))); } catch (Exception f) { decir("Busca «Shizuku» en Google Play."); } } }).show();
+            return;
+        }
+        if (!SinPc.enMarcha()) {
+            new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("Shizuku no está iniciado")
+                    .setMessage("Abre Shizuku y pulsa «Iniciar» en «Iniciar mediante depuración inalámbrica» (con el wifi encendido). Después vuelve aquí.")
+                    .setNegativeButton("Cerrar", null)
+                    .setPositiveButton("Abrir Shizuku", (d, w) -> { Intent i = getPackageManager().getLaunchIntentForPackage(SinPc.SHIZUKU); if (i != null) startActivity(i); else decir("Abre Shizuku desde tus apps."); }).show();
+            return;
+        }
+        if (!SinPc.permitido()) { SinPc.pedirPermiso(); return; }
+        final String falta = Datos.prepararArchivos(getApplicationContext());
+        if (!falta.isEmpty()) { decir(falta); return; }
+        activando = true; pintar();
+        new Thread(() -> {
+            String r;
+            try { r = SinPc.activar(); } catch (Throwable t) { r = "No se pudo activar con Shizuku: " + (t.getCause() != null ? t.getCause().getMessage() : t.getMessage()); }
+            final String dicho = r;
+            runOnUiThread(() -> { activando = false; decir(dicho); if (visible) pintar(); });
+        }).start();
+    }
 
     @Override public void alCambiar() { if (visible) pintar(); }
     @Override public void alConectar() {}
@@ -121,7 +157,7 @@ public class Principal extends Activity implements Enlace.Oyente {
             if (enlace.teclados == 0 && enlace.mouses == 0)
                 estado.addView(Ui.texto(this, "Conecta un teclado y un mouse al celular (cable OTG o Bluetooth), o usa los de la PC con Mobilador USB en modo «App de teclas».", 13, Ui.SUAVE), Ui.ancho(this, 6));
         } else {
-            estado.addView(Ui.texto(this, "El servicio es lo que convierte tus teclas en toques. Android solo permite arrancarlo desde una PC, y hay que repetirlo cada vez que el celular se reinicia.", 13, Ui.SUAVE), Ui.ancho(this, 6));
+            estado.addView(Ui.texto(this, "El servicio es lo que convierte tus teclas en toques. Android solo deja arrancarlo con permisos de depuración, y hay que repetirlo cada vez que el celular se reinicia.", 13, Ui.SUAVE), Ui.ancho(this, 6));
         }
         if (!problemaArchivos.isEmpty()) {
             TextView aviso = Ui.texto(this, problemaArchivos, 13, Ui.ALERTA);
@@ -137,8 +173,12 @@ public class Principal extends Activity implements Enlace.Oyente {
             dar.setOnClickListener(v -> { try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)); } catch (Exception f) { decir("Búscalo en Ajustes › Apps › Mobilador USB › Mostrar sobre otras apps."); } } });
             pasos.addView(dar, Ui.ancho(this, 8));
         }
-        pasos.addView(paso("2", "Activa el servicio desde la PC", conectado ? null : "Conecta el celular por USB con la depuración USB encendida. En Mobilador USB para PC, pulsa «Activar en el celular».", conectado), Ui.ancho(this, 14));
+        pasos.addView(paso("2", "Activa el servicio", conectado ? null : "Sin PC: con la app Shizuku y la depuración inalámbrica (Android 11 o superior). Con PC: conecta el celular por USB y, en Mobilador USB para PC, pulsa «Activar en el celular».", conectado), Ui.ancho(this, 14));
         if (!conectado) {
+            TextView sinPc = Ui.boton(this, activando ? "Activando…" : "Activar sin PC", true);
+            sinPc.setEnabled(!activando);
+            sinPc.setOnClickListener(v -> activarSinPc());
+            pasos.addView(sinPc, Ui.ancho(this, 8));
             TextView copiar = Ui.boton(this, "Copiar el comando (para hacerlo a mano)", false);
             copiar.setOnClickListener(v -> { ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Activar Mobilador USB", Datos.COMANDO)); decir("Comando copiado."); });
             pasos.addView(copiar, Ui.ancho(this, 8));

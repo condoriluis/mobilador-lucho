@@ -47,12 +47,14 @@ Convierte el teclado y el mouse en toques sobre el juego, con botón flotante, t
 2. Conecta el celular a la PC por USB (con la depuración USB encendida) y, en Mobilador USB para PC, entra a
    **Teclas y mouse › App de teclas** y pulsa **Activar en el celular**. Hay que repetirlo cada vez que el celular se reinicia.
    En Xiaomi, Redmi y POCO activa también «Depuración USB (ajustes de seguridad)».
+   **Sin PC** (Android 11 o superior): instala [Shizuku](https://shizuku.rikka.app/), inícialo con la depuración
+   inalámbrica y, en la app, pulsa **Activar sin PC**.
 3. En el celular, pulsa **Iniciar el botón flotante**, abre el juego y, desde el botón, **Editar teclas** y **Activar teclas**.
 
 El teclado y el mouse pueden ser los de la PC (con Mobilador USB en modo «App de teclas») o estar conectados al celular
 por cable OTG o Bluetooth.
 
-Por dentro son dos piezas: la app (`android/app`, Java sin bibliotecas externas) y un servicio en C (`android/nativo`) que
+Por dentro son dos piezas: la app (`android/app`, Java; su única biblioteca externa es la de Shizuku) y un servicio en C (`android/nativo`) que
 lee `/dev/input`, aplica el perfil y envía los toques a `scrcpy-server`. El servicio corre con los permisos de `adb shell`,
 por eso se activa desde la PC. Su lógica se prueba en cualquier Linux: `sh android/nativo/compilar.sh` la prueba y compila
 (necesita el NDK), y `cd android && ./gradlew assembleRelease` genera el APK. El APK sale firmado con una llave de pruebas

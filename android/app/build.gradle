@@ -1,4 +1,4 @@
-// App de Mobilador USB para Android. Sin bibliotecas externas: solo las del propio Android.
+// App de Mobilador USB para Android. Una sola biblioteca externa: la de Shizuku, para activar sin PC.
 plugins { id 'com.android.application' }
 
 def versionDeLaApp = new groovy.json.JsonSlurper().parse(new File(rootDir, '../package.json')).version
@@ -24,4 +24,9 @@ android {
     lint { abortOnError false; checkReleaseBuilds false }
     // Los programas del servicio van como archivos sueltos y no deben comprimirse ni tocarse.
     androidResources { noCompress += ['jar'] }
+}
+
+dependencies {
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
 }

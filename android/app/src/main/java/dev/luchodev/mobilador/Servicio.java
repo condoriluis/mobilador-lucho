@@ -147,7 +147,7 @@ public class Servicio extends Service implements Enlace.Oyente {
         cerrarMenu();
         if (puestoBoton) actualizar(boton, lugarBoton);
         if (puestaCapa) actualizar(capa, lugarCapa);
-        if (puestoEditor) actualizar(editor, lugarEditor);
+        if (puestoEditor) { actualizar(editor, lugarEditor); mapa.anchoReal = ancho; mapa.altoReal = alto; pintarPanel(); mapa.invalidate(); }
         refrescar();
     }
 
@@ -239,7 +239,7 @@ public class Servicio extends Service implements Enlace.Oyente {
         int p = Ui.dp(this, 10);
         menu.setPadding(p, p, p, p);
         menu.setBackground(Ui.caja(0xF21A1D20, Ui.dp(this, 12), Ui.LINEA));
-        String estado = !enlace.conectado ? "Servicio sin activar.\nActívalo desde la PC."
+        String estado = !enlace.conectado ? "Servicio sin activar.\nActívalo desde la app."
                 : "Teclado: " + (enlace.teclados > 0 ? "conectado" : "no hay") + "\nMouse: " + (enlace.mouses > 0 ? "conectado" : "no hay");
         TextView t = Ui.texto(this, perfil.nombre + "\n" + estado, 13, Ui.SUAVE);
         menu.addView(t);
@@ -262,7 +262,7 @@ public class Servicio extends Service implements Enlace.Oyente {
     private void cerrarMenu() { if (puestoMenu) { quitar(menu); puestoMenu = false; } }
 
     private void activar(boolean si) {
-        if (si && !enlace.conectado) { decir("Primero activa el servicio desde la PC, con Mobilador USB y el cable."); return; }
+        if (si && !enlace.conectado) { decir("Primero activa el servicio: abre Mobilador USB y sigue el paso 2."); return; }
         if (si && enlace.teclados == 0 && enlace.mouses == 0) decir("Aún no hay teclado ni mouse conectados al celular.");
         quiereActivo = si;
         enlace.enviar("ACTIVO " + (si ? 1 : 0));
@@ -313,31 +313,48 @@ public class Servicio extends Service implements Enlace.Oyente {
         soltarCaptura(); pintarPanel(); mapa.invalidate();
     }
 
+    /**
+     * La barra del editor, en dos renglones para que quepa también con el celular en vertical: arriba Cancelar y
+     * Guardar, siempre a la vista (sin ellos no habría forma de salir del editor); abajo, lo que se puede añadir.
+     */
     private View barraEditor() {
-        LinearLayout b = Ui.fila(this);
         int p = Ui.dp(this, 6);
-        b.setPadding(p, p, p, p);
-        b.setBackground(Ui.caja(0xF21A1D20, Ui.dp(this, 12), Ui.LINEA));
+        LinearLayout salir = Ui.fila(this);
+        TextView cancelar = opcion("Cancelar", v -> cerrarEditor(false));
+        TextView guardar = Ui.boton(this, "Guardar", true);
+        guardar.setOnClickListener(v -> cerrarEditor(true));
+        salir.addView(cancelar, new LinearLayout.LayoutParams(Ui.dp(this, 120), ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams g = new LinearLayout.LayoutParams(Ui.dp(this, 120), ViewGroup.LayoutParams.WRAP_CONTENT);
+        g.leftMargin = p;
+        salir.addView(guardar, g);
+
+        LinearLayout anadir = Ui.fila(this);
         String[] nombres = { "+ Botón", "+ Palanca", "+ Mira", "+ Macro" };
         final int[] tipos = { Perfil.TOQUE, Perfil.PALANCA, Perfil.MIRA, Perfil.MACRO };
         for (int i = 0; i < nombres.length; i++) {
             final int tipo = tipos[i];
             TextView t = opcion(nombres[i], v -> anadir(tipo));
+            t.setTextSize(13); t.setPadding(Ui.dp(this, 9), Ui.dp(this, 8), Ui.dp(this, 9), Ui.dp(this, 8));
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             l.leftMargin = i == 0 ? 0 : p;
-            b.addView(t, l);
+            anadir.addView(t, l);
         }
-        TextView cancelar = opcion("Cancelar", v -> cerrarEditor(false));
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        l.leftMargin = Ui.dp(this, 18);
-        b.addView(cancelar, l);
-        TextView guardar = Ui.boton(this, "Guardar", true);
-        guardar.setOnClickListener(v -> cerrarEditor(true));
-        LinearLayout.LayoutParams g = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        g.leftMargin = p;
-        b.addView(guardar, g);
+        // Si aun así no cupiera (letra muy grande), el renglón se desliza.
+        android.widget.HorizontalScrollView deslizable = new android.widget.HorizontalScrollView(this);
+        deslizable.setHorizontalScrollBarEnabled(false);
+        deslizable.addView(anadir);
+
+        LinearLayout b = Ui.columna(this);
+        b.setGravity(Gravity.CENTER_HORIZONTAL);
+        b.setPadding(p, p, p, p);
+        b.setBackground(Ui.caja(0xF21A1D20, Ui.dp(this, 12), Ui.LINEA));
+        b.addView(salir, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams abajo = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        abajo.topMargin = p;
+        b.addView(deslizable, abajo);
         FrameLayout marco = new FrameLayout(this);
-        marco.setPadding(0, Ui.dp(this, 8), 0, 0);
+        int m = Ui.dp(this, 8);
+        marco.setPadding(m, Ui.dp(this, 28), m, 0); // por debajo de la barra de estado y de la cámara
         marco.addView(b);
         return marco;
     }
@@ -347,7 +364,7 @@ public class Servicio extends Service implements Enlace.Oyente {
         final TextView b = opcion(nombre + ": " + Teclas.nombre(codigo), null);
         b.setOnClickListener(v -> {
             if (esperando != null) { soltarCaptura(); pintarPanel(); return; }
-            if (!enlace.conectado) { decir("Para elegir teclas, activa primero el servicio desde la PC."); return; }
+            if (!enlace.conectado) { decir("Para elegir teclas, activa primero el servicio (paso 2 de la app)."); return; }
             if (enlace.teclados == 0 && enlace.mouses == 0) { decir("Conecta un teclado o un mouse al celular para elegir la tecla."); return; }
             esperando = al;
             enlace.enviar("CAPTURA");
@@ -366,8 +383,8 @@ public class Servicio extends Service implements Enlace.Oyente {
         final Perfil.Control k = i >= 0 && i < borrador.controles.size() ? borrador.controles.get(i) : null;
         // El panel se aparta al lado contrario del control elegido, para no taparlo.
         boolean aLaIzquierda = k != null && k.x > 0.5f;
-        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(Ui.dp(this, 250), ViewGroup.LayoutParams.WRAP_CONTENT, (aLaIzquierda ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL);
-        l.leftMargin = l.rightMargin = Ui.dp(this, 10); l.topMargin = l.bottomMargin = Ui.dp(this, 64);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(Math.min(Ui.dp(this, 250), ancho - Ui.dp(this, 20)), ViewGroup.LayoutParams.WRAP_CONTENT, (aLaIzquierda ? Gravity.LEFT : Gravity.RIGHT) | Gravity.BOTTOM);
+        l.leftMargin = l.rightMargin = Ui.dp(this, 10); l.topMargin = Ui.dp(this, 150); l.bottomMargin = Ui.dp(this, 16);
         cajaPanel.setLayoutParams(l);
         if (k == null) {
             panel.addView(Ui.titulo(this, "Editando «" + borrador.nombre + "»"));
@@ -415,7 +432,7 @@ public class Servicio extends Service implements Enlace.Oyente {
         boolean activo;
         private final Paint pincel = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF caja = new RectF();
-        private float x0, y0; private int vx, vy; private boolean movido;
+        private float x0, y0; private int vx, vy; private boolean movido, habiaMenu;
         private final int holgura;
 
         Flotante(Context c) { super(c); holgura = ViewConfiguration.get(c).getScaledTouchSlop(); setContentDescription("Mobilador USB"); }
@@ -436,7 +453,7 @@ public class Servicio extends Service implements Enlace.Oyente {
 
         @Override public boolean onTouchEvent(MotionEvent e) {
             switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN: x0 = e.getRawX(); y0 = e.getRawY(); vx = lugarBoton.x; vy = lugarBoton.y; movido = false; return true;
+                case MotionEvent.ACTION_DOWN: x0 = e.getRawX(); y0 = e.getRawY(); vx = lugarBoton.x; vy = lugarBoton.y; movido = false; habiaMenu = puestoMenu; return true;
                 case MotionEvent.ACTION_MOVE: {
                     float dx = e.getRawX() - x0, dy = e.getRawY() - y0;
                     if (!movido && Math.hypot(dx, dy) < holgura) return true;
@@ -446,7 +463,7 @@ public class Servicio extends Service implements Enlace.Oyente {
                     actualizar(this, lugarBoton);
                     return true;
                 }
-                case MotionEvent.ACTION_UP: if (!movido) { if (puestoMenu) cerrarMenu(); else abrirMenu(); } return true;
+                case MotionEvent.ACTION_UP: if (!movido) { if (puestoMenu || habiaMenu) cerrarMenu(); else abrirMenu(); } return true;
                 default: return true;
             }
         }
