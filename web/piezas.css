@@ -5,6 +5,8 @@ button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .55; }
 :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+* { scrollbar-width: thin; scrollbar-color: var(--borde) transparent; }
+.enlace:hover { color: #b6d5cd; }
 .nombre { font-weight: 600; }
 .ayuda { color: var(--suave); font-size: 15px; }
 .alerta { color: var(--alerta); }

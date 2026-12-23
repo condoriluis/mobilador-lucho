@@ -5,7 +5,7 @@ Mobilador USB, de luchodev, es un panel de control sencillo: por dentro usa [scr
 
 ## Qué hace
 
-- **Jugar**: abre el juego en su propia ventana. Muestra FPS, temperatura y batería, y permite capturar, grabar y usar los botones del celular.
+- **Jugar**: en una sola pantalla se elige cómo controlar el juego y la calidad, y se pulsa Jugar. Abre el juego en su propia ventana. Muestra FPS, temperatura y batería, y permite capturar, grabar y usar los botones del celular.
 - **Teclas y mouse**, de tres maneras:
   - **App de teclas** (por defecto): el celular ve un teclado y un mouse reales, para K2er o GG Mouse Pro.
   - **Mapeo propio**: la app convierte teclas y mouse en toques. Perfiles y botones sin límite, palanca de

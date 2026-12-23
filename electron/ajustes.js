@@ -32,6 +32,8 @@ const ESQUEMA = {
   juegoY: { t: 'entero', min: -100000, max: 100000, def: -100000 },
   // Transparencia de las teclas dibujadas sobre el juego (100 = opacas).
   opacidad: { t: 'entero', min: 10, max: 100, def: 45 },
+  // Mover y redimensionar la ventana del juego al instante (Windows). Si diera problemas, se puede apagar.
+  ventanaViva: { t: 'bool', def: true },
   // Atajos durante la partida. «Volver al juego» funciona desde cualquier ventana, así que solo admite teclas
   // que no se usan para escribir.
   atajoTeclas: { t: 'tecla', def: 'F1' },

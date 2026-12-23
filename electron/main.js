@@ -8,6 +8,7 @@ const { sanear, MODOS, modoActual, CENTRADA } = require('./ajustes');
 const { crearAdb, ipValida, SERIAL } = require('./adb');
 const { argumentos, leerFps, explicar, encajar, lineaCmd } = require('./scrcpy');
 const { abrirControl } = require('./control');
+const nativa = require('./ventana-nativa');
 const paquete = require('../package.json');
 
 // Los ajustes siguen en la carpeta de siempre, aunque la app haya cambiado de nombre.
@@ -23,7 +24,7 @@ let capa = null; // ventana transparente que recoge teclado y mouse sobre el jue
 let ajustes = sanear({});
 let archivoAjustes = '';
 const fichas = new Map(); // datos de cada celular, por número de serie
-const sesion = { activa: false, proceso: null, control: null, celular: null, fps: null, serial: '', pedida: false, enfriada: false, tamano: null, caja: null, girando: false };
+const sesion = { activa: false, proceso: null, control: null, ventana: null, celular: null, fps: null, serial: '', pedida: false, enfriada: false, tamano: null, caja: null, girando: false };
 const estado = { dispositivos: [], bateria: null, apps: [], aviso: '', adb: true, listo: fs.existsSync(binario('scrcpy')) };
 
 // ---------- ajustes ----------
@@ -83,6 +84,7 @@ async function cuidarSesion() {
   }
   if (sesion.control) {
     const tam = await adb.tamano(sesion.serial, sesion.celular).catch(() => null);
+    if (!colocando) colocarVivo(); // scrcpy cambia su ventana por su cuenta al girar: se devuelve a su sitio
     if (tam && !sesion.girando && (tam.ancho !== sesion.tamano?.ancho || tam.alto !== sesion.tamano?.alto)) {
       sesion.girando = true;
       try { await girar(tam); } finally { sesion.girando = false; }
@@ -107,6 +109,8 @@ const aPixeles = (r) => (process.platform === 'win32' ? screen.dipToScreenRect(n
 // Con mapeo propio el juego se ve como una sola ventana: arriba, una barra de título de Mobilador USB (parte de la
 // capa) para moverla, cambiarle el tamaño o cerrarla; debajo, el video de scrcpy, sin bordes.
 const MARCO = 34;
+// Título propio de la ventana de scrcpy con mapeo propio: sirve para encontrarla y moverla. No se ve (va sin bordes).
+const TITULO_JUEGO = 'Mobilador USB (juego)';
 const entre = (v, min, max) => Math.min(Math.max(v, min), Math.max(min, max));
 
 /** Caja del video del juego (en puntos de pantalla) cuando el mapeo es propio. */
@@ -146,7 +150,8 @@ function abrirVideo() {
   // Con mapeo propio la ventana de scrcpy no debe quedarse con el teclado: lo recibe la capa de Mobilador USB.
   if (propio) entorno.SDL_WINDOW_ACTIVATE_WHEN_SHOWN = '0';
   // Al grabar se trabaja dentro de la carpeta de videos para pasar solo el nombre del archivo.
-  const proceso = lanzarScrcpy(argumentos(ajustes, { serial: d.serial, sdk: d.sdk, grabarEn: nombre, rect }), { cwd: nombre ? carpetaDe('videos') : carpeta, env: entorno });
+  sesion.ventana = null;
+  const proceso = lanzarScrcpy(argumentos(ajustes, { serial: d.serial, sdk: d.sdk, grabarEn: nombre, rect, titulo: propio ? TITULO_JUEGO : 'Mobilador USB' }), { cwd: nombre ? carpetaDe('videos') : carpeta, env: entorno });
   let salida = '';
   const leer = (trozo) => {
     salida = (salida + trozo).slice(-6000);
@@ -164,6 +169,24 @@ function abrirVideo() {
   proceso.on('error', () => fin(1));
   proceso.on('exit', fin);
   sesion.proceso = proceso;
+  if (propio && !caja.completa) buscarVentana(proceso);
+}
+
+/** Espera a que aparezca la ventana de scrcpy y se queda con ella para poder moverla al instante. */
+function buscarVentana(proceso, intento = 0) {
+  if (sesion.proceso !== proceso || !ajustes.ventanaViva || !nativa.disponible() || intento > 100) return;
+  const v = nativa.buscar(TITULO_JUEGO);
+  if (!v) return void setTimeout(() => buscarVentana(proceso, intento + 1), 150);
+  sesion.ventana = v;
+  if (sesion.caja && !sesion.caja.completa) nativa.colocar(v, aPixeles(limites(sesion.caja)));
+}
+/** Coloca la ventana de scrcpy en la caja actual sin reabrir el video. false si no se puede (se reabrirá). */
+function colocarVivo() {
+  const c = sesion.caja;
+  if (!sesion.ventana || !ajustes.ventanaViva || !c || c.completa) return false;
+  if (nativa.colocar(sesion.ventana, aPixeles(limites(c)))) return true;
+  sesion.ventana = null;
+  return false;
 }
 
 /** Cierra el video y espera a que termine, sin dar por acabada la partida. */
@@ -223,12 +246,21 @@ function abrirCapa() {
   let reloj = null;
   const movida = () => {
     if (colocando || capa !== esta || !sesion.activa || sesion.caja.completa) return;
-    const b = esta.getBounds(), esperado = lugarDeCapa(sesion.caja);
-    if (b.x === esperado.x && b.y === esperado.y) return;
-    ajustes = sanear({ juegoX: Math.round(b.x + b.width / 2), juegoY: Math.round(b.y + MARCO + (b.height - MARCO) / 2) }, ajustes); guardarAjustes();
+    const b = esta.getBounds(), cx = Math.round(b.x + b.width / 2), cy = Math.round(b.y + MARCO + (b.height - MARCO) / 2);
+    if (cx === ajustes.juegoX && cy === ajustes.juegoY) return;
+    const esperado = lugarDeCapa(sesion.caja);
+    if (!sesion.ventana && b.x === esperado.x && b.y === esperado.y) return;
+    ajustes = sanear({ juegoX: cx, juegoY: cy }, ajustes); guardarAjustes();
     recolocar();
   };
-  if (process.platform === 'win32') esta.on('moved', movida);
+  // Mientras se arrastra, la ventana de scrcpy va pegada a la barra, sin esperar a soltarla.
+  const siguiendo = () => {
+    if (colocando || capa !== esta || !sesion.activa || !sesion.ventana || sesion.caja.completa) return;
+    const b = esta.getBounds();
+    sesion.caja = { ...sesion.caja, x: b.x, y: b.y + MARCO };
+    colocarVivo();
+  };
+  if (process.platform === 'win32') { esta.on('move', siguiendo); esta.on('moved', movida); }
   else esta.on('move', () => { clearTimeout(reloj); reloj = setTimeout(movida, 400); });
   ponerAtajo(ajustes.atajoVolver);
 }
@@ -278,13 +310,15 @@ async function recolocar() {
     sesion.caja = cajaDelJuego(sesion.tamano);
     const c = sesion.caja, igual = c.x === antes.x && c.y === antes.y && c.width === antes.width && c.height === antes.height && c.completa === antes.completa;
     capa.setBounds(lugarDeCapa(c));
-    if (!igual) {
+    // Si se puede, la ventana de scrcpy se mueve y cambia de tamaño al instante; si no, se reabre el video ahí.
+    const vivo = !igual && c.completa === antes.completa && colocarVivo();
+    if (!igual && !vivo) {
       await cerrarVideo();
       if (!sesion.activa || !capa || capa.isDestroyed()) return;
       try { abrirVideo(); } catch (e) { soltar(); return decir(`No se pudo reabrir el video: ${e.message}`); }
     }
     avisarCapa(); avisar();
-  } finally { setTimeout(() => { colocando = false; }, 300); }
+  } finally { setTimeout(() => { colocando = false; }, sesion.ventana ? 60 : 300); }
 }
 
 /** El celular giró: a pantalla completa basta con avisar a la capa; en ventana, esta cambia de forma. */
@@ -298,7 +332,7 @@ async function girar(tam) {
 function soltar() {
   if (sesion.control) sesion.control.cerrar();
   const p = sesion.proceso;
-  Object.assign(sesion, { activa: false, proceso: null, control: null, fps: null, serial: '', celular: null });
+  Object.assign(sesion, { activa: false, proceso: null, control: null, ventana: null, fps: null, serial: '', celular: null });
   if (p) matar(p);
   ponerAtajo('');
   if (capa && !capa.isDestroyed()) capa.destroy();
@@ -336,6 +370,7 @@ const serialDe = (dato) => {
 
 const ORDENES = {
   estado: () => foto(),
+  cerrarAviso: () => { estado.aviso = ''; return foto(); },
   guardar: (dato) => {
     const antes = ajustes;
     ajustes = sanear(dato, ajustes); guardarAjustes();
@@ -347,6 +382,7 @@ const ORDENES = {
     if (capa && !capa.isDestroyed()) {
       ponerAtajo(ajustes.atajoVolver); avisarCapa();
       if (antes.juegoPct !== ajustes.juegoPct || antes.ventana !== ajustes.ventana) recolocar();
+      if (antes.ventanaViva !== ajustes.ventanaViva && sesion.proceso) { sesion.ventana = null; buscarVentana(sesion.proceso); }
     }
     return foto();
   },

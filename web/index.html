@@ -12,21 +12,21 @@
 <aside>
   <div class="marca">Mobilador USB<span>por luchodev</span></div>
   <nav aria-label="Secciones">
-    <button type="button" data-tab="jugar">Jugar</button>
-    <button type="button" data-tab="teclas">Teclas y mouse</button>
-    <button type="button" data-tab="video">Video</button>
-    <button type="button" data-tab="rendimiento">Rendimiento</button>
-    <button type="button" data-tab="audio">Audio</button>
-    <button type="button" data-tab="atajos">Atajos</button>
-    <button type="button" data-tab="celulares">Celulares</button>
+    <button type="button" data-tab="jugar"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.500 4.500v11l9-5.500z"/></svg><span>Jugar</span></button>
+    <button type="button" data-tab="teclas"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.500 6h15v8.500h-15zM5.500 9h1M9.500 9h1M13.500 9h1M6.500 11.500h7"/></svg><span>Teclas y mouse</span></button>
+    <button type="button" data-tab="video"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.500h14v9.500H3zM7 17h6M10 14v3"/></svg><span>Video</span></button>
+    <button type="button" data-tab="rendimiento"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.500 4.500 11H10l-1 6.500L15.500 9H10z"/></svg><span>Rendimiento</span></button>
+    <button type="button" data-tab="audio"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 8v4h3l4 3.500v-11L6.500 8zM13.500 7.500a3.500 3.500 0 0 1 0 5M15.500 5.500a6.500 6.500 0 0 1 0 9"/></svg><span>Audio</span></button>
+    <button type="button" data-tab="atajos"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h4.500v4.500H4zM11.500 4H16v4.500h-4.500zM4 11.500h4.500V16H4zM11.500 11.500H16V16h-4.500z"/></svg><span>Atajos</span></button>
+    <button type="button" data-tab="celulares"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.500 2.500h7v15h-7zM9 15h2"/></svg><span>Celulares</span></button>
   </nav>
   <div class="pie" id="pie"></div>
 </aside>
 <main>
-  <h1 id="titulo">Jugar</h1>
-  <p id="aviso" class="aviso" role="status" hidden></p>
+  <header class="cabeza"><h1 id="titulo">Jugar</h1><p id="subtitulo" class="ayuda"></p></header>
   <div id="vista"></div>
 </main>
+<div id="aviso" class="aviso" role="status" hidden><span id="aviso-texto"></span><button type="button" data-cerrar-aviso aria-label="Cerrar el aviso"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.500 3.500l9 9M12.500 3.500l-9 9"/></svg></button></div>
 <script src="teclas.js"></script>
 <script src="editor.js"></script>
 <script src="app.js"></script>

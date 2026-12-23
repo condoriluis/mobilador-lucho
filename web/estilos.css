@@ -1,19 +1,29 @@
 /* Disposición del panel. Las piezas (botones, interruptores, fichas) están en piezas.css. */
 html, body { height: 100%; }
 body { margin: 0; display: flex; background: var(--fondo); color: var(--tinta); font: 16px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
-h1 { margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; }
-h2 { margin: 0 0 12px; font-size: 18px; }
+h1 { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -.01em; }
+h2 { margin: 0 0 12px; font-size: 17px; font-weight: 600; }
+.cabeza { display: flex; flex-direction: column; gap: 4px; }
+svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.500; stroke-linecap: round; stroke-linejoin: round; }
 p { margin: 0; }
 
 aside { flex: none; width: 216px; padding: 18px 12px; background: var(--lado); display: flex; flex-direction: column; gap: 14px; }
 .marca { padding: 0 10px; font-size: 22px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; }
 .marca span { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--suave); }
 nav { display: flex; flex-direction: column; gap: 4px; }
-nav button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #b9c0c6; text-align: left; font-weight: 600; }
+nav button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #b9c0c6; text-align: left; font-weight: 600; }
+nav button:hover { background: var(--boton); color: var(--tinta); }
 nav button[aria-current=page] { background: var(--linea); color: #fff; }
-.pie { margin-top: auto; padding: 12px 10px 0; border-top: 1px solid var(--linea); font-size: 15px; }
-main { flex: 1; padding: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
-#vista { display: flex; flex-direction: column; gap: 18px; }
+nav button[aria-current=page] svg { color: var(--acento); }
+.pie .nombre, .pie .ayuda { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pie { margin-top: auto; padding: 12px 10px 0; border-top: 1px solid var(--linea); font-size: 15px; display: flex; align-items: center; gap: 10px; }
+/* Estado del celular de un vistazo: sin conectar, esperando permiso, listo o jugando. */
+.punto { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #5d646b; }
+.punto.espera { background: var(--alerta); }
+.punto.listo, .punto.vivo { background: var(--acento); }
+.punto.vivo { box-shadow: 0 0 0 4px rgba(141, 181, 172, .22); }
+main { flex: 1; padding: 22px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+#vista { display: flex; flex-direction: column; gap: 16px; }
 
 .tarjeta { background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 12px; padding: 20px; }
 .tarjeta.filas { padding: 0; overflow: hidden; }
@@ -24,13 +34,52 @@ main { flex: 1; padding: 24px; overflow-y: auto; display: flex; flex-direction: 
 .texto { flex: 1 1 230px; }
 .grande { font-size: 20px; font-weight: 700; }
 .nota { max-width: 80ch; }
-.aviso { padding: 12px 16px; border: 1px solid var(--borde); border-radius: 10px; background: var(--boton); color: var(--alerta); }
+/* Avisos: una notificación abajo, sobre el contenido, que se cierra con su botón. */
+.aviso { position: fixed; z-index: 10; left: calc(216px + 24px); right: 24px; bottom: 20px; max-width: 760px; margin-inline: auto; display: flex; align-items: flex-start; gap: 12px; padding: 14px 12px 14px 18px; border: 1px solid var(--alerta); border-radius: 12px; background: #2a2620; color: #f0dcc0; box-shadow: 0 8px 28px rgba(0, 0, 0, .5); }
+.aviso[hidden] { display: none; }
+.aviso.hecho { border-color: var(--acento); background: #1d2927; color: var(--tinta); }
+.aviso span { flex: 1; }
+.aviso button { flex: none; width: 32px; height: 32px; margin: -4px 0; border: 0; border-radius: 8px; background: transparent; display: grid; place-items: center; }
+.aviso button:hover { background: rgba(255, 255, 255, .1); }
+.aviso svg { width: 16px; height: 16px; }
+.bloque { display: flex; flex-direction: column; gap: 10px; }
+.bloque h2 { margin: 0; }
+.pastilla { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px; background: var(--boton); border: 1px solid var(--borde); color: var(--suave); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.pastilla.lista { color: var(--acento); border-color: rgba(141, 181, 172, .5); }
+.pastilla.viva { background: var(--acento); border-color: var(--acento); color: var(--fondo); }
+.pastilla.espera { color: var(--alerta); border-color: var(--alerta); }
+.latido { width: 8px; height: 8px; border-radius: 50%; background: var(--acento); }
+
+/* Pantalla Jugar */
+.equipo { display: flex; flex-direction: column; gap: 14px; padding-block: 16px; }
+.quien .texto { flex: 1 1 200px; }
+.tablero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding-top: 14px; border-top: 1px solid var(--linea); }
+.tablero .datos { flex: 1 1 380px; padding: 0; border: 0; }
+.quien { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; }
+.quien > svg { width: 30px; height: 30px; color: var(--acento); }
+.mando { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mando .hueco { flex: 1; }
+.redondo { width: 44px; height: 44px; border: 1px solid var(--borde); border-radius: 50%; background: var(--boton); display: grid; place-items: center; }
+.redondo:hover, .boton:hover { border-color: #5a626a; }
+.opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px; }
+.opcion { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 16px; border: 1px solid var(--linea); border-radius: 12px; background: var(--tarjeta); text-align: left; }
+.opcion:hover { border-color: #5a626a; }
+.opcion .titulo { display: flex; align-items: center; gap: 10px; }
+.opcion svg { width: 22px; height: 22px; color: var(--suave); }
+.opcion .nombre { font-size: 17px; }
+.opcion[aria-pressed=true] { border-color: var(--acento); background: var(--acento-fondo); box-shadow: inset 0 0 0 1px var(--acento); }
+.opcion[aria-pressed=true] svg { color: var(--acento); }
+.seg.ancho button { flex: 1 1 auto; }
+.accion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; position: sticky; bottom: 0; box-shadow: 0 -12px 20px var(--fondo); }
+.accion .fila { flex: 1 1 280px; }
+.accion .botones { display: flex; flex-wrap: wrap; gap: 10px; }
+.accion .jugar { min-width: 220px; padding: 0 28px; }
 
 .dos { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
 .ancha { flex: 999 1 420px; display: flex; flex-direction: column; gap: 18px; }
 .lado { flex: 1 1 290px; display: flex; flex-direction: column; gap: 14px; }
-.datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 14px; padding: 16px 0; border-block: 1px solid var(--linea); }
-.cifra { font-size: 26px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
+.datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 14px; padding: 14px 0; border-block: 1px solid var(--linea); }
+.cifra { font-size: 22px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
 .acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .modos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .modos .boton { min-height: 52px; text-align: left; }
@@ -40,8 +89,10 @@ dt { color: var(--suave); }
 dd { margin: 0; font-weight: 600; text-align: right; }
 .jugar { min-height: 56px; border: 1px solid var(--acento); border-radius: 10px; background: var(--acento); color: var(--fondo); font-size: 18px; font-weight: 700; }
 .jugar.activa { background: transparent; color: var(--tinta); }
-.vacio { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 32px; }
+.vacio { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 32px; }
 .vacio h2 { margin: 0; font-size: 24px; }
+.vacio .pasos { align-self: stretch; }
+.vacio .boton { border-color: var(--acento); background: var(--acento); color: var(--fondo); }
 .pasos { margin: 0; padding: 0; list-style: none; counter-reset: paso; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 20px; }
 .pasos li { counter-increment: paso; padding-top: 12px; border-top: 2px solid var(--borde); }
 .pasos .nombre::before { content: counter(paso) ". "; color: var(--acento); }
@@ -51,11 +102,21 @@ dd { margin: 0; font-weight: 600; text-align: right; }
 .barra select, .barra input { flex: 1 1 160px; width: auto; }
 .escena { position: relative; width: 100%; border-radius: 8px; overflow: hidden; background: #232a2c repeating-linear-gradient(45deg, transparent 0 14px, rgba(255, 255, 255, .03) 14px 28px); touch-action: none; }
 .escena img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .boton, .opcion, .redondo, nav button, .seg button, .sw span { transition: background-color .12s, border-color .12s, color .12s; }
+  .latido { animation: latido 1.4s steps(2, jump-none) infinite; }
+}
+@keyframes latido { from { opacity: 1; } to { opacity: .25; } }
 @media (max-width: 760px) {
+  .aviso { left: 16px; right: 16px; }
   body { flex-direction: column; overflow: auto; }
   aside { width: auto; padding: 12px; gap: 10px; }
-  nav { flex-direction: row; flex-wrap: wrap; }
-  nav button { flex: 1 1 110px; }
+  /* En ventana angosta el menú es una rejilla de iconos con su nombre debajo. */
+  nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  nav button { flex-direction: column; justify-content: center; gap: 4px; min-height: 56px; padding: 6px 2px; font-size: 13px; line-height: 1.15; text-align: center; }
   .pie { margin: 0; }
   main { overflow: visible; padding: 16px; }
+  .accion { position: static; box-shadow: none; }
+  .accion .botones { flex: 1 1 100%; }
+  .accion .jugar { flex: 1; min-width: 0; }
 }

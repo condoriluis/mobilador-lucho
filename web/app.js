@@ -3,18 +3,42 @@
 {
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SUBTITULOS = { jugar: 'Elige cómo controlar el juego y pulsa Jugar.', teclas: 'Decide quién convierte tus teclas y tu mouse en toques.', video: 'Imagen que llega del celular a la PC.',
+  rendimiento: 'Menos retraso y menos calor en el celular.', audio: 'Sonido del juego en la PC.', atajos: 'Teclas rápidas durante la partida.', celulares: 'Elige tu celular o prepara uno nuevo.' };
+const icono = (d) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`;
+const DIBUJOS = {
+  app: 'M6.500 2.500h7v15h-7zM9 15h2M9 6.500h2M9 9.500h2',
+  propio: 'M2.500 6h15v8.500h-15zM5.500 9h1M9.500 9h1M13.500 9h1M6.500 11.500h7',
+  directo: 'M5 3l10 6.500-4.500 1L13 15.500l-2 1-2.500-5L5 14.500z',
+  celular: 'M6.500 2.500h7v15h-7zM9 15h2',
+  atras: 'M11.500 5 6.500 10l5 5', inicio: 'M4 10l6-5.500 6 5.500M6 9v6.500h8V9', recientes: 'M5 5h10v10H5z',
+  bajar: 'M4 8v4h2.500l3.500 3v-10L6.500 8zM13 10h4', subir: 'M4 8v4h2.500l3.500 3v-10L6.500 8zM13 10h4M15 8v4',
+  captura: 'M3 6.500h3l1.500-2h5l1.500 2h3v9H3zM10 13.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',
+};
+// Las tres formas de controlar el juego, con lo que hay que saber de cada una.
+const CONTROLES = [
+  ['app', 'App de teclas', 'Con K2er o GG Mouse Pro: el celular recibe tu teclado y tu mouse.'],
+  ['propio', 'Mapeo propio', 'Mobilador USB convierte tus teclas en toques, sin otra app.'],
+  ['directo', 'Directo', 'El mouse toca la pantalla. Para menús y juegos sencillos.'],
+];
+const tarjetasControl = (activa) => `<div class="opciones" role="group" aria-label="Cómo controlas el juego">${CONTROLES.map(([v, t, d]) => `<button type="button" class="opcion" data-set="control" data-val="${v}" aria-pressed="${A().control === v}" ${activa ? 'disabled' : ''}><span class="titulo">${icono(DIBUJOS[v])}<span class="nombre">${t}</span></span><span class="ayuda">${d}</span></button>`).join('')}</div>`;
+
 const TITULOS = { jugar: 'Jugar', teclas: 'Teclas y mouse', video: 'Video', rendimiento: 'Rendimiento', audio: 'Audio', atajos: 'Atajos', celulares: 'Celulares' };
 const LENTAS = ['jugar', 'terminar', 'fondo', 'wifi', 'conectarIp', 'captura', 'elegir'];
 let ultima = '';
+let notaBuena = false, relojNota = 0; // los avisos de «hecho» se van solos; los de problema esperan a que los cierres
 let E = null, tab = 'jugar', fondo = '', escucha = '', nota = '', ocupada = '';
 
 async function pedir(orden, dato) {
   if (LENTAS.includes(orden)) { ocupada = orden; pintar(); }
   const r = await window.api.pedir(orden, dato);
   ocupada = '';
-  if (r.error) nota = r.error;
+  if (r.error) { nota = r.error; notaBuena = false; }
   else if (r.dato && r.dato.ajustes) { E = r.dato; nota = ''; }
-  else if (typeof r.dato === 'string' && !r.dato.startsWith('data:')) nota = r.dato;
+  else if (typeof r.dato === 'string' && !r.dato.startsWith('data:')) {
+    nota = r.dato; notaBuena = true;
+    clearTimeout(relojNota); relojNota = setTimeout(() => { if (notaBuena) { nota = ''; pintar(); } }, 4500);
+  }
   pintar();
   return r.error ? null : r.dato;
 }
@@ -35,7 +59,6 @@ const tarjeta = (filas) => `<section class="tarjeta filas">${filas.join('')}</se
 
 // ---------- secciones ----------
 const MODOS = [['frio', 'Menos calor'], ['medio', 'Equilibrado'], ['rapido', 'Menor latencia'], ['maximo', 'Máxima calidad']];
-const CONTROL = { app: 'App de teclas', propio: 'Mapeo propio', directo: 'Directo' };
 
 function jugar() {
   const d = elegido(), a = A(), b = E.bateria, activa = E.sesion.activa;
@@ -43,32 +66,38 @@ function jugar() {
   if (!d && E.adb === false) return '<section class="tarjeta vacio"><h2>No se pudo buscar celulares</h2><p>El programa que habla con el celular (ADB) no arrancó. Puede que un antivirus lo esté bloqueando. Cierra otros programas de Android y vuelve a abrir Mobilador USB.</p></section>';
   if (!d) {
     const espera = E.dispositivos.find((x) => x.estado === 'permiso');
-    return `<section class="tarjeta vacio"><h2>${espera ? 'Acepta el permiso en tu celular' : 'Conecta tu celular'}</h2><p>${espera ? 'En la pantalla del celular, toca «Permitir» en el aviso de depuración USB.' : 'Usa un cable USB que transmita datos y activa la depuración USB.'}</p><button type="button" class="boton" data-tab="celulares">Ver cómo prepararlo</button></section>`;
+    if (espera) return `<section class="tarjeta vacio"><span class="pastilla espera">Falta un paso</span><h2>Acepta el permiso en tu celular</h2><p>En la pantalla del celular apareció «¿Permitir depuración USB?». Toca <strong>Permitir</strong>.</p></section>`;
+    return `<section class="tarjeta vacio"><span class="pastilla"><i class="latido"></i>Buscando tu celular</span><h2>Conecta tu celular por USB</h2>
+      <ol class="pasos"><li><div class="nombre">Activa la depuración USB</div><div class="ayuda">Está en las opciones de desarrollador del celular.</div></li><li><div class="nombre">Conecta el cable</div><div class="ayuda">Uno que transmita datos, no solo carga.</div></li><li><div class="nombre">Toca «Permitir»</div><div class="ayuda">Aparece en el celular al conectarlo.</div></li></ol>
+      <button type="button" class="boton" data-tab="celulares">Ver la guía paso a paso</button></section>`;
   }
   const caliente = b && b.temp !== null && b.temp >= a.aviso;
-  const datos = [['FPS recibidos', activa ? (E.sesion.fps ?? 'Midiendo') : 'Sin iniciar'], ['Temperatura', b && b.temp !== null ? `${b.temp} °C` : 'Sin dato', caliente], ['Batería', b && b.nivel !== null ? `${b.nivel} %` : 'Sin dato'], ['Conexión', d.wifi ? 'Wi-Fi' : 'USB']];
-  const resumen = [['Imagen', `${a.tam === '0' ? 'Original' : `${a.tam} px`}, ${a.fps} FPS`], ['Códec', `${{ h264: 'H.264', h265: 'H.265', av1: 'AV1' }[a.codec]}, ${a.bitrate} Mbps`], ['Sonido', a.audio ? (a.duplicar ? 'PC y celular' : 'Solo PC') : 'Apagado'], ['Control', CONTROL[a.control] + (a.mando ? ' y mando' : '')], ['Pantalla del celular', a.pantallaOff ? 'Apagada' : 'Encendida']];
-  return `<div class="dos">
-  <section class="tarjeta ancha">
-    <div class="equipo"><div class="grande">${esc(d.nombre)}</div><div class="ayuda">Android ${esc(d.android || '?')}${d.ancho ? `, ${d.ancho} × ${d.alto}` : ''}. ${activa ? `Jugando con ${E.sesion.propio ? 'mapeo propio' : a.control === 'app' ? 'app de teclas' : 'control directo'}: el juego está en su propia ventana.` : 'Listo para jugar.'}</div></div>
-    <div class="datos">${datos.map(([t, v, alerta]) => `<div><div class="ayuda">${t}</div><div class="cifra${alerta ? ' alerta' : ''}">${esc(v)}</div></div>`).join('')}</div>
-    <div class="acciones">${[['captura', 'Captura'], ['atras', 'Atrás'], ['inicio', 'Inicio'], ['recientes', 'Recientes'], ['bajar', 'Volumen −'], ['subir', 'Volumen +']].map(([o, t]) => `<button type="button" class="boton" data-accion="${o}">${t}</button>`).join('')}<button type="button" class="boton" data-carpeta="pictures">Abrir capturas</button><button type="button" class="boton" data-carpeta="videos">Abrir grabaciones</button></div>
+  const datos = [['FPS', activa ? (E.sesion.fps ?? '…') : '–'], ['Temperatura', b && b.temp !== null ? `${b.temp} °C` : '–', caliente], ['Batería', b && b.nivel !== null ? `${b.nivel} %` : '–'], ['Conexión', d.wifi ? 'Wi-Fi' : 'USB']];
+  const resumen = [`${a.tam === '0' ? 'Resolución original' : `${a.tam} px`}`, `${a.fps} FPS`, `${{ h264: 'H.264', h265: 'H.265', av1: 'AV1' }[a.codec]} a ${a.bitrate} Mbps`, a.audio ? (a.duplicar ? 'sonido en PC y celular' : 'sonido en la PC') : 'sin sonido', a.pantallaOff ? 'pantalla del celular apagada' : 'pantalla del celular encendida'];
+  const modoAhora = E.sesion.propio ? 'propio' : a.control;
+  const pista = { app: 'Abre y activa K2er o GG Mouse Pro en el celular antes de jugar.', propio: `En la partida, el botón «Teclas» (o ${esc(nombreTecla(a.atajoEditar))}) abre el editor encima del juego.`, directo: 'No hay teclas que configurar.' }[a.control];
+  const mando = [['atras', 'Atrás'], ['inicio', 'Inicio'], ['recientes', 'Recientes'], ['bajar', 'Bajar volumen'], ['subir', 'Subir volumen'], ['captura', 'Captura de pantalla']];
+  const ocupadaJugar = ocupada === 'jugar' || ocupada === 'terminar';
+  return `<section class="tarjeta equipo">
+    <div class="quien">${icono(DIBUJOS.celular)}<div class="texto"><div class="grande">${esc(d.nombre)}</div><div class="ayuda">Android ${esc(d.android || '?')}${d.ancho ? `, ${d.ancho} × ${d.alto}` : ''}</div></div><button type="button" class="enlace" data-carpeta="pictures">Capturas</button><button type="button" class="enlace" data-carpeta="videos">Grabaciones</button><span class="pastilla ${activa ? 'viva' : 'lista'}">${activa ? `Jugando con ${{ app: 'app de teclas', propio: 'mapeo propio', directo: 'control directo' }[modoAhora]}` : 'Listo para jugar'}</span></div>
+    <div class="tablero"><div class="datos">${datos.map(([t, v, alerta]) => `<div><div class="ayuda">${t}</div><div class="cifra${alerta ? ' alerta' : ''}">${esc(v)}</div></div>`).join('')}</div>
+    <div class="mando" role="group" aria-label="Botones del celular">${mando.map(([o, t]) => `<button type="button" class="redondo" data-accion="${o}" title="${t}" aria-label="${t}">${icono(DIBUJOS[o])}</button>`).join('')}</div></div>
   </section>
-  <section class="tarjeta lado">
-    <h2>Modo</h2>
-    <div class="modos">${MODOS.map(([m, t]) => `<button type="button" class="boton" data-modo="${m}" aria-pressed="${E.modo === m}" ${activa ? 'disabled' : ''}>${t}</button>`).join('')}</div>
-    <dl>${resumen.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join('')}</dl>
-    <div class="fila suelta"><div class="nombre">Grabar esta partida</div>${sw('grabar', 'Grabar esta partida')}</div>
-    <button type="button" class="jugar${activa ? ' activa' : ''}" data-jugar ${ocupada === 'jugar' || ocupada === 'terminar' ? 'disabled' : ''}>${activa ? 'Terminar' : ocupada === 'jugar' ? 'Conectando…' : 'Jugar'}</button>
-    ${activa && E.sesion.propio ? `<button type="button" class="boton" data-volver>Volver al juego (${esc(nombreTecla(a.atajoVolver))})</button>` : ''}
-    ${activa ? '<p class="ayuda">Los cambios de video, audio y rendimiento se aplican en la próxima partida.</p>' : ''}
-  </section></div>`;
+  <section class="bloque"><h2>Cómo quieres controlar el juego</h2>${tarjetasControl(false)}
+    <p class="ayuda">${pista} ${a.control === 'directo' ? '' : '<button type="button" class="enlace" data-tab="teclas">Configurar</button>'}</p></section>
+  <section class="bloque"><h2>Calidad</h2>
+    <div class="seg ancho" role="group" aria-label="Calidad">${MODOS.map(([m, t]) => `<button type="button" data-modo="${m}" aria-pressed="${E.modo === m}" ${activa ? 'disabled' : ''}>${t}</button>`).join('')}</div>
+    <p class="ayuda">${resumen.join(' · ')}${E.modo ? '' : ' (personalizada)'}. <button type="button" class="enlace" data-tab="video">Ajustar</button></p></section>
+  <section class="tarjeta accion">
+    <div class="fila suelta"><div class="texto"><div class="nombre">Grabar esta partida</div><div class="ayuda">${activa ? 'Los cambios se aplican en la próxima partida.' : 'Se guarda en Videos, carpeta Mobilador USB.'}</div></div>${sw('grabar', 'Grabar esta partida')}</div>
+    <div class="botones">${activa && E.sesion.propio ? `<button type="button" class="boton" data-volver>Volver al juego (${esc(nombreTecla(a.atajoVolver))})</button>` : ''}
+    <button type="button" class="jugar${activa ? ' activa' : ''}" data-jugar ${ocupadaJugar ? 'disabled' : ''}>${activa ? 'Terminar' : ocupada === 'jugar' ? 'Conectando…' : 'Jugar'}</button></div>
+  </section>`;
 }
 
 function teclas() {
   const a = A();
-  const cabeza = tarjeta([
-    fSeg('control', 'Cómo controlas el juego', { app: 'El celular detecta un teclado y un mouse reales. Las teclas se asignan en K2er o GG Mouse Pro.', propio: 'Mobilador USB convierte tus teclas y tu mouse en toques. No necesita otra app.', directo: 'El mouse toca la pantalla y el teclado escribe. Sirve para menús y juegos sencillos.' }[a.control], Object.entries(CONTROL)),
+  const cabeza = `<section class="bloque">${tarjetasControl(false)}</section>` + tarjeta([
     fSw('mando', 'Mando conectado a la PC', 'El celular lo detecta como un mando real. El juego debe ser compatible.'),
   ]);
   if (a.control === 'app') {
@@ -109,7 +138,7 @@ function editor() {
     <div class="escena" id="escena" data-proporcion="${proporcion}">${fondo ? `<img src="${fondo}" alt="">` : ''}</div>
     <div class="acciones"><button type="button" class="boton" data-anadir="toque">Añadir botón</button><button type="button" class="boton" data-anadir="macro">Añadir macro</button><button type="button" class="boton" data-fondo ${ocupada === 'fondo' ? 'disabled' : ''}>${ocupada === 'fondo' ? 'Capturando…' : 'Usar la pantalla del celular'}</button></div>
     <p class="ayuda">Durante la partida, ${esc(nombreTecla(a.atajoEditar))} abre este mismo editor encima del juego, en vivo. Aquí puedes prepararlo sobre una captura.</p>
-    <div class="filas borde">${fSw('verTeclas', 'Mostrar las teclas sobre el juego', `${esc(nombreTecla(a.atajoTeclas))} las muestra u oculta durante la partida. Los atajos se cambian en Atajos.`)}${fRango('opacidad', 'Opacidad de las teclas', 'Más baja, más transparentes sobre el juego. Al pulsarlas se iluminan.', 10, 100, 5, ' %')}${fSeg('ventana', 'Ventana del juego', 'F11 cambia a pantalla completa durante la partida.', [['normal', 'Ventana'], ['completa', 'Pantalla completa']])}${a.ventana === 'completa' ? '' : fRango('juegoPct', 'Tamaño de la ventana', 'Porcentaje de la pantalla. También se cambia con los botones de la barra del juego, y la ventana se mueve arrastrando esa barra.', 30, 100, 5, ' %')}</div>
+    <div class="filas borde">${fSw('verTeclas', 'Mostrar las teclas sobre el juego', `${esc(nombreTecla(a.atajoTeclas))} las muestra u oculta durante la partida. Los atajos se cambian en Atajos.`)}${fRango('opacidad', 'Opacidad de las teclas', 'Más baja, más transparentes sobre el juego. Al pulsarlas se iluminan.', 10, 100, 5, ' %')}${fSeg('ventana', 'Ventana del juego', 'F11 cambia a pantalla completa durante la partida.', [['normal', 'Ventana'], ['completa', 'Pantalla completa']])}${a.ventana === 'completa' ? '' : fRango('juegoPct', 'Tamaño de la ventana', 'Porcentaje de la pantalla. También se cambia con los botones de la barra del juego, y la ventana se mueve arrastrando esa barra.', 30, 100, 5, ' %') + fSw('ventanaViva', 'Mover y cambiar el tamaño al instante', 'La ventana del juego sigue a la barra sin cortes. Apágalo solo si la ventana se descoloca: entonces el video se reabre en cada cambio.')}</div>
   </section>
   <section class="tarjeta lado" id="panel-tecla"></section></div>`;
 }
@@ -182,10 +211,13 @@ function pintar() {
   if (!E) return;
   document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   $('#titulo').textContent = TITULOS[tab];
+  $('#subtitulo').textContent = SUBTITULOS[tab];
   const texto = nota || E.aviso;
-  $('#aviso').hidden = !texto; $('#aviso').textContent = texto;
+  $('#aviso').hidden = !texto; $('#aviso-texto').textContent = texto;
+  $('#aviso').classList.toggle('hecho', !!nota && notaBuena);
   const d = elegido();
-  $('#pie').innerHTML = `<div class="nombre">${esc(d ? d.nombre : 'Sin celular')}</div><div class="ayuda">${d ? (E.sesion.activa ? 'Jugando' : `Listo por ${d.wifi ? 'Wi-Fi' : 'USB'}`) : 'Conecta uno por USB'}</div>`;
+  const espera = !d && E.dispositivos.some((x) => x.estado === 'permiso');
+  $('#pie').innerHTML = `<i class="punto ${d ? (E.sesion.activa ? 'vivo' : 'listo') : espera ? 'espera' : ''}"></i><div class="texto"><div class="nombre">${esc(d ? d.nombre : 'Sin celular')}</div><div class="ayuda">${d ? (E.sesion.activa ? 'Jugando' : `Listo por ${d.wifi ? 'Wi-Fi' : 'USB'}`) : espera ? 'Falta aceptar el permiso' : 'Conéctalo por USB'}</div></div>`;
   const foco = document.activeElement && document.activeElement.id;
   $('#vista').innerHTML = SECCIONES[tab]();
   colocar();
@@ -216,6 +248,7 @@ document.addEventListener('click', (e) => {
   else if (d.modo) pedir('modo', d.modo);
   else if ('jugar' in d) pedir(E.sesion.activa ? 'terminar' : 'jugar');
   else if ('volver' in d) pedir('volver');
+  else if ('cerrarAviso' in d) { nota = ''; pedir('cerrarAviso'); }
   else if (d.accion) pedir(d.accion === 'captura' ? 'captura' : 'tecla', d.accion);
   else if (d.carpeta) pedir('carpeta', d.carpeta);
   else if (d.app) pedir('abrirApp', d.app);
@@ -251,10 +284,10 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || !TECLA_VALIDA.test(e.code)) return pintar();
   const atajosDeJuego = ['atajoTeclas', 'atajoEditar', 'atajoVolver', 'atajoTerminar'];
   const usada = campo === 'cursor' ? atajosDeJuego.some((otro) => A()[otro] === e.code) : campo.startsWith('atajo') && perfil().cursor === e.code;
-  if (usada) { nota = 'Esa tecla ya se usa en otro atajo.'; return pintar(); }
+  if (usada) { nota = 'Esa tecla ya se usa en otro atajo.'; notaBuena = false; return pintar(); }
   if (campo === 'cursor') return cambiarPerfiles((p) => { p[A().perfil].cursor = e.code; });
-  if (campo === 'atajoVolver' && !TECLA_GLOBAL.test(e.code)) { nota = 'Para volver al juego usa F1 a F24, Insert, Inicio, Fin, Re Pág o Av Pág.'; return pintar(); }
-  if (atajosDeJuego.some((otro) => otro !== campo && A()[otro] === e.code)) { nota = 'Esa tecla ya se usa en otro atajo.'; return pintar(); }
+  if (campo === 'atajoVolver' && !TECLA_GLOBAL.test(e.code)) { nota = 'Para volver al juego usa F1 a F24, Insert, Inicio, Fin, Re Pág o Av Pág.'; notaBuena = false; return pintar(); }
+  if (atajosDeJuego.some((otro) => otro !== campo && A()[otro] === e.code)) { nota = 'Esa tecla ya se usa en otro atajo.'; notaBuena = false; return pintar(); }
   guardar({ [campo]: e.code });
 }, true);
 

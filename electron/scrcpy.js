@@ -5,8 +5,8 @@
  * Argumentos de scrcpy para una partida. Con mapeo propio, `rect` (en píxeles) fija la ventana:
  * sin bordes y con ese tamaño, o a pantalla completa en el monitor de esa esquina si `rect.completa`.
  */
-function argumentos(a, { serial, sdk = 0, grabarEn = '', rect = null }) {
-  const r = [`--serial=${serial}`, '--window-title=Mobilador USB', '--print-fps', '--disable-screensaver', `--shortcut-mod=${a.modScrcpy}`,
+function argumentos(a, { serial, sdk = 0, grabarEn = '', rect = null, titulo = 'Mobilador USB' }) {
+  const r = [`--serial=${serial}`, `--window-title=${titulo}`, '--print-fps', '--disable-screensaver', `--shortcut-mod=${a.modScrcpy}`,
     `--video-codec=${a.codec}`, `--video-bit-rate=${a.bitrate}M`, `--max-fps=${a.fps}`];
   if (a.tam !== '0') r.push(`--max-size=${a.tam}`);
   if (a.espera !== '0') r.push(`--video-buffer=${a.espera}`);

@@ -1,6 +1,6 @@
 {
   "name": "mobilador-usb",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Mobilador USB: juega en tu PC los juegos de tu celular Android, con teclado y mouse.",
   "author": "luchodev",
   "private": true,
@@ -27,7 +27,10 @@
     "files": [
       "electron/**",
       "web/**",
-      "package.json"
+      "package.json",
+      "!node_modules/koffi/{doc,CHANGELOG.md,README.md}",
+      "!node_modules/@koromix/koffi-{linux,darwin,freebsd,openbsd,android}-*/**",
+      "!node_modules/@koromix/koffi-win32-{ia32,arm64}/**"
     ],
     "extraResources": [
       {
@@ -57,5 +60,8 @@
       "version": "3.4.1",
       "sha256": "593a9a92ef958321293ac6a2ee61e64bf1bd543142a5bd6b3d310709cc924103"
     }
+  },
+  "dependencies": {
+    "koffi": "^3.5.1"
   }
 }
