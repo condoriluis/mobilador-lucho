@@ -1,0 +1,27 @@
+// App de Mobilador USB para Android. Sin bibliotecas externas: solo las del propio Android.
+plugins { id 'com.android.application' }
+
+def versionDeLaApp = new groovy.json.JsonSlurper().parse(new File(rootDir, '../package.json')).version
+
+android {
+    namespace 'dev.luchodev.mobilador'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'dev.luchodev.mobilador'
+        minSdk 26
+        targetSdk 34
+        def partes = versionDeLaApp.tokenize('.').collect { it as int }
+        versionCode partes[0] * 10000 + partes[1] * 100 + partes[2]
+        versionName versionDeLaApp
+    }
+    signingConfigs {
+        // Llave de pruebas, pública a propósito (como la «debug» de Android): permite actualizar la app sin
+        // desinstalarla. Antes de distribuirla de verdad hay que firmar con una llave privada.
+        pruebas { storeFile file('../llave-de-pruebas.jks'); storePassword 'mobilador'; keyAlias 'pruebas'; keyPassword 'mobilador' }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.pruebas } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+    lint { abortOnError false; checkReleaseBuilds false }
+    // Los programas del servicio van como archivos sueltos y no deben comprimirse ni tocarse.
+    androidResources { noCompress += ['jar'] }
+}

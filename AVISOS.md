@@ -22,6 +22,11 @@ Estas bibliotecas son archivos `.dll` separados dentro de la carpeta `scrcpy`: p
 Copyright (c) Electron contributors. Licencia MIT. Incluye Chromium y Node.js, con sus propias licencias
 (`LICENSE.electron.txt` y `LICENSES.chromium.html`, en la carpeta de instalación).
 
+## App para Android
+
+Mobilador USB para Android incluye `scrcpy-server`, de Genymobile y Romain Vimont, bajo Apache 2.0, sin modificar:
+lo usa para simular los toques en la pantalla.
+
 ## Otros nombres
 
 K2er, GG Mouse Pro, Free Fire y Android son marcas de sus dueños. Mobilador USB no está afiliado a ellos.

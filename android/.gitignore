@@ -1,0 +1,8 @@
+.gradle/
+build/
+app/build/
+local.properties
+# Se generan con nativo/compilar.sh
+app/src/main/assets/servicio-*
+app/src/main/assets/scrcpy-server.jar
+nativo/prueba-mobilador

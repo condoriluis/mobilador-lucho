@@ -24,7 +24,7 @@ const CONTROLES = [
 const tarjetasControl = (activa) => `<div class="opciones" role="group" aria-label="Cómo controlas el juego">${CONTROLES.map(([v, t, d]) => `<button type="button" class="opcion" data-set="control" data-val="${v}" aria-pressed="${A().control === v}" ${activa ? 'disabled' : ''}><span class="titulo">${icono(DIBUJOS[v])}<span class="nombre">${t}</span></span><span class="ayuda">${d}</span></button>`).join('')}</div>`;
 
 const TITULOS = { jugar: 'Jugar', teclas: 'Teclas y mouse', video: 'Video', rendimiento: 'Rendimiento', audio: 'Audio', atajos: 'Atajos', celulares: 'Celulares' };
-const LENTAS = ['jugar', 'terminar', 'fondo', 'wifi', 'conectarIp', 'captura', 'elegir'];
+const LENTAS = ['jugar', 'terminar', 'fondo', 'wifi', 'conectarIp', 'captura', 'elegir', 'activarMovil'];
 let ultima = '';
 let notaBuena = false, relojNota = 0; // los avisos de «hecho» se van solos; los de problema esperan a que los cierres
 let E = null, tab = 'jugar', fondo = '', escucha = '', nota = '', ocupada = '';
@@ -102,9 +102,11 @@ function teclas() {
     fSw('mando', 'Mando conectado a la PC', 'El celular lo detecta como un mando real. El juego debe ser compatible.'),
   ]);
   if (a.control === 'app') {
-    const apps = E.apps.length ? E.apps.map((x) => `<div class="fila"><div class="texto"><div class="nombre">${esc(x.nombre)}</div><div class="ayuda">Instalada en el celular</div></div><button type="button" class="boton" data-app="${x.id}">Abrir en el celular</button></div>`).join('')
-      : `<div class="fila"><div class="texto"><div class="nombre">No se encontró K2er ni GG Mouse Pro</div><div class="ayuda">Instala una de las dos en el celular y vuelve a buscar.</div></div></div>`;
-    return `${cabeza}<section class="tarjeta filas">${apps}<div class="fila"><div class="texto ayuda">Actívala con su propio activador. Después pulsa Jugar y asigna las teclas dentro de esa app. Durante la partida, ${MOD_SCRCPY[a.modScrcpy]} suelta el mouse.</div><button type="button" class="boton" data-buscar>Buscar de nuevo</button></div></section>${riesgo()}`;
+    const apps = E.apps.length ? E.apps.map((x) => x.propia
+      ? `<div class="fila"><div class="texto"><div class="nombre">${esc(x.nombre)}</div><div class="ayuda">Instalada en el celular. Actívala aquí cada vez que el celular se reinicie.</div></div><button type="button" class="boton primario" data-activar-movil ${ocupada === 'activarMovil' ? 'disabled' : ''}>${ocupada === 'activarMovil' ? 'Activando…' : 'Activar en el celular'}</button><button type="button" class="boton" data-app="${x.id}">Abrir</button></div>`
+      : `<div class="fila"><div class="texto"><div class="nombre">${esc(x.nombre)}</div><div class="ayuda">Instalada en el celular</div></div><button type="button" class="boton" data-app="${x.id}">Abrir en el celular</button></div>`).join('')
+      : `<div class="fila"><div class="texto"><div class="nombre">No se encontró ninguna app de teclas</div><div class="ayuda">Instala en el celular Mobilador USB para Android, K2er o GG Mouse Pro y vuelve a buscar.</div></div></div>`;
+    return `${cabeza}<section class="tarjeta filas">${apps}<div class="fila"><div class="texto ayuda">K2er y GG Mouse Pro se activan con su propio activador. Después pulsa Jugar y asigna las teclas dentro de la app. Durante la partida, ${MOD_SCRCPY[a.modScrcpy]} suelta el mouse.</div><button type="button" class="boton" data-buscar>Buscar de nuevo</button></div></section>${riesgo()}`;
   }
   if (a.control === 'directo') return cabeza;
   // Con mapeo propio, una app de teclas abierta en el celular mapearía a la vez.
@@ -260,6 +262,7 @@ document.addEventListener('click', (e) => {
   else if ('cerrarAviso' in d) { nota = ''; pedir('cerrarAviso'); }
   else if (d.accion) pedir(d.accion === 'captura' ? 'captura' : 'tecla', d.accion);
   else if (d.carpeta) pedir('carpeta', d.carpeta);
+  else if ('activarMovil' in d) pedir('activarMovil');
   else if (d.app) pedir('abrirApp', d.app);
   else if (d.cerrarApp) pedir('cerrarApp', d.cerrarApp);
   else if ('buscar' in d) pedir('apps');

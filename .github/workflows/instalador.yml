@@ -1,4 +1,4 @@
-# Genera el instalador de Windows y lo publica como versión de prueba descargable.
+# Genera el instalador de Windows y la app de Android, y los publica como versión de prueba descargable.
 name: Instalador
 
 on:
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   instalador:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,6 +28,15 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y nsis osslsigncode p7zip-full
       - run: npm ci
       - run: npm test
+      # La app de Android: el servicio de teclas (C, con el NDK) y la app (Gradle). Va antes que el instalador de
+      # Windows para que, si falla, no se publique una versión a medias.
+      - name: App de Android
+        run: |
+          npm run scrcpy
+          sh android/nativo/compilar.sh
+          cd android
+          JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon --console=plain assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Mobilador-USB-Android.apk"
       # Con el certificado de código en estos dos secretos, el programa y los instaladores salen firmados.
       # Sin ellos se generan igual, sin firma, y Windows avisa de «editor desconocido».
       - run: npm run instalador
@@ -41,6 +50,8 @@ jobs:
           version="$(node -p "require('./package.json').version")"
           liviano="dist/Mobilador-USB-Instalador-${version}.exe"
           completo="dist/Mobilador-USB-Completo-${version}.exe"
+          android="dist/Mobilador-USB-Android-${version}.apk"
+          cp "$RUNNER_TEMP/Mobilador-USB-Android.apk" "$android"
           # Una versión publicada no se vuelve a subir: el instalador liviano lleva anotada la huella del completo.
           if gh release view "v${version}" >/dev/null 2>&1; then
             echo "La versión ${version} ya está publicada; no se toca."
@@ -50,8 +61,9 @@ jobs:
 
           - **Mobilador-USB-Instalador**: liviano. Descarga los componentes al abrirlo; necesita internet.
           - **Mobilador-USB-Completo**: lleva todo dentro; sirve sin internet.
+          - **Mobilador-USB-Android** (.apk): la app de teclas para el celular (Android 8 o superior). Se instala en el celular y se activa desde la app de PC, en «Teclas y mouse».
 
           Windows mostrará «editor desconocido» mientras no esté firmado: pulsa «Más información» y «Ejecutar de todas formas».
 
           SHA-256 del instalador completo: $(sha256sum "$completo" | cut -d' ' -f1)"
-          gh release create "v${version}" "$liviano" "$completo" --prerelease --target "$GITHUB_SHA" --title "Mobilador USB ${version} (prueba)" --notes "$notas"
+          gh release create "v${version}" "$liviano" "$completo" "$android" --prerelease --target "$GITHUB_SHA" --title "Mobilador USB ${version} (prueba)" --notes "$notas"

@@ -123,3 +123,14 @@ test('direcciones para Wi-Fi', () => {
   assert.equal(adb.ipValida(' 10.0.0.5:4444 '), '10.0.0.5:4444');
   for (const mala of ['300.1.1.1', '1.2.3', 'a.b.c.d', '1.2.3.4; rm', '1.2.3.4:99999', '']) assert.equal(adb.ipValida(mala), '', mala);
 });
+
+test('activación del celular: se entiende lo que contesta el guion', () => {
+  const { leerActivacion, leerApps } = require('../electron/adb');
+  assert.deepEqual(leerActivacion(null, 'Mobilador USB activado. Ya puedes abrir la app en el celular.\n', ''), { bien: true, dicho: 'Mobilador USB activado. Ya puedes abrir la app en el celular.' });
+  assert.equal(leerActivacion(new Error('exit 1'), 'Abre una vez la app Mobilador USB en el celular y vuelve a activar.\n', '').bien, false);
+  assert.match(leerActivacion(new Error('exit 1'), '', "sh: can't open '/storage/emulated/0/Android/data/dev.luchodev.mobilador/files/activar.sh': No such file or directory").dicho, /Abre una vez la app/);
+  assert.equal(leerActivacion(new Error('timeout'), '', '').bien, false);
+  assert.equal(leerActivacion(null, 'cualquier otra cosa', '').bien, false);
+  const apps = leerApps('package:dev.luchodev.mobilador\npackage:com.otra.dev.luchodev.mobilador.falsa\npackage:com.k2er.app\n');
+  assert.deepEqual(apps.map((a) => [a.id, a.propia, a.paquete]), [['k2er', false, 'com.k2er.app'], ['mobilador', true, 'dev.luchodev.mobilador']]);
+});

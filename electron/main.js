@@ -374,7 +374,8 @@ function terminar() {
 async function buscarApps() {
   const d = elegido();
   const apps = d ? await adb.apps(d.serial) : [];
-  for (const a of apps) a.abierta = await adb.corriendo(d.serial, a.paquete);
+  // La app propia no cuenta como «abierta»: solo mapea cuando se le pide desde su botón flotante.
+  for (const a of apps) a.abierta = !a.propia && await adb.corriendo(d.serial, a.paquete);
   estado.apps = apps;
   return apps;
 }
@@ -462,6 +463,13 @@ const ORDENES = {
     await buscarApps();
     if (estado.aviso.startsWith('Dos mapeos')) estado.aviso = '';
     return foto();
+  },
+  activarMovil: async () => {
+    const d = elegido();
+    if (!d) throw new Error('Conecta primero el celular.');
+    const r = await adb.activarMovil(d.serial);
+    if (!r.bien) throw new Error(r.dicho);
+    return 'Servicio activado en el celular. Abre allí Mobilador USB e inicia el botón flotante.';
   },
   abrirApp: async (dato) => { const d = elegido(); const a = estado.apps.find((x) => x.id === dato); if (d && a) await adb.abrir(d.serial, a.paquete); },
   wifi: async (dato) => {

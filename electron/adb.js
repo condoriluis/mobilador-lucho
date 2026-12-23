@@ -65,11 +65,23 @@ function ipValida(v) {
 const APPS = [
   { id: 'k2er', nombre: 'K2er', patron: /k2er/i },
   { id: 'gg', nombre: 'GG Mouse Pro', patron: /zjx\.ztez|ggmouse|gg\.mouse/i },
+  // La app de teclas de esta misma casa: se activa desde aquí (ver android/).
+  { id: 'mobilador', nombre: 'Mobilador USB para Android', patron: /^dev\.luchodev\.mobilador$/, propia: true },
 ];
+const GUION_MOVIL = '/storage/emulated/0/Android/data/dev.luchodev.mobilador/files/activar.sh';
+
+/** Lo que contestó el guion de activación del celular, en una frase. */
+function leerActivacion(fallo, salida, error) {
+  const todo = `${salida || ''}\n${error || ''}`;
+  if (/No such file|can't open|cannot open|not found/i.test(todo)) return { bien: false, dicho: 'Abre una vez la app Mobilador USB en el celular y vuelve a pulsar Activar.' };
+  const lineas = todo.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const dicho = (lineas.pop() || (fallo ? 'El celular no contestó.' : 'Activado.')).slice(0, 300);
+  return { bien: !fallo && /activado/i.test(dicho), dicho };
+}
 
 function leerApps(salida) {
   const paquetes = salida.split(/\r?\n/).map((l) => l.replace(/^package:/, '').trim()).filter((p) => /^[A-Za-z0-9._]+$/.test(p));
-  return APPS.map((a) => ({ id: a.id, nombre: a.nombre, paquete: paquetes.find((p) => a.patron.test(p)) || '' })).filter((a) => a.paquete);
+  return APPS.map((a) => ({ id: a.id, nombre: a.nombre, propia: !!a.propia, paquete: paquetes.find((p) => a.patron.test(p)) || '' })).filter((a) => a.paquete);
 }
 
 function crearAdb(ruta) {
@@ -89,6 +101,8 @@ function crearAdb(ruta) {
     corriendo: async (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) return false; return (await correr(en(s, 'shell', 'pidof', paquete)).catch(() => '')).trim() !== ''; },
     cerrarApp: (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) throw new Error('App no válida'); return correr(en(s, 'shell', 'am', 'force-stop', paquete)); },
     abrir: (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) throw new Error('App no válida'); return correr(en(s, 'shell', 'monkey', '-p', paquete, '-c', 'android.intent.category.LAUNCHER', '1')); },
+    /** Arranca en el celular el servicio de teclas de Mobilador USB para Android. Devuelve { bien, dicho }. */
+    activarMovil: (s) => new Promise((ok) => execFile(ruta, en(s, 'shell', 'sh', GUION_MOVIL), { timeout: 30000, windowsHide: true }, (e, salida, error) => ok(leerActivacion(e, salida, error)))),
     tecla: (s, codigo) => correr(en(s, 'shell', 'input', 'keyevent', String(Number(codigo)))),
     captura: (s) => correr(en(s, 'exec-out', 'screencap', '-p'), { binario: true, espera: 15000 }),
     ip: async (s) => leerIp(await correr(en(s, 'shell', 'ip', '-f', 'inet', 'addr', 'show', 'wlan0'))),
@@ -99,4 +113,4 @@ function crearAdb(ruta) {
   };
 }
 
-module.exports = { crearAdb, leerDispositivos, leerBateria, leerInfo, leerTamano, leerIp, leerApps, ipValida, SERIAL };
+module.exports = { crearAdb, leerDispositivos, leerBateria, leerInfo, leerTamano, leerIp, leerApps, leerActivacion, ipValida, SERIAL };

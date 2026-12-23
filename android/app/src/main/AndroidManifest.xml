@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Solo para hablar con el servicio dentro del propio celular (127.0.0.1). La app no usa internet. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/icono"
+        android:label="Mobilador USB"
+        android:supportsRtl="false"
+        android:theme="@style/Tema">
+        <activity
+            android:name=".Principal"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".Servicio"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Dibuja los controles sobre el juego y mantiene la conexión con el servicio de teclas" />
+        </service>
+        <!-- Entrega la llave del servicio únicamente a la consola de adb (ver LlaveProvider). -->
+        <provider
+            android:name=".LlaveProvider"
+            android:authorities="dev.luchodev.mobilador.llave"
+            android:exported="true" />
+    </application>
+</manifest>
