@@ -50,7 +50,7 @@ function jugar() {
   const resumen = [['Imagen', `${a.tam === '0' ? 'Original' : `${a.tam} px`}, ${a.fps} FPS`], ['Códec', `${{ h264: 'H.264', h265: 'H.265', av1: 'AV1' }[a.codec]}, ${a.bitrate} Mbps`], ['Sonido', a.audio ? (a.duplicar ? 'PC y celular' : 'Solo PC') : 'Apagado'], ['Control', CONTROL[a.control] + (a.mando ? ' y mando' : '')], ['Pantalla del celular', a.pantallaOff ? 'Apagada' : 'Encendida']];
   return `<div class="dos">
   <section class="tarjeta ancha">
-    <div class="equipo"><div class="grande">${esc(d.nombre)}</div><div class="ayuda">Android ${esc(d.android || '?')}${d.ancho ? `, ${d.ancho} × ${d.alto}` : ''}. ${activa ? 'Jugando: el juego está en su propia ventana.' : 'Listo para jugar.'}</div></div>
+    <div class="equipo"><div class="grande">${esc(d.nombre)}</div><div class="ayuda">Android ${esc(d.android || '?')}${d.ancho ? `, ${d.ancho} × ${d.alto}` : ''}. ${activa ? `Jugando con ${E.sesion.propio ? 'mapeo propio' : a.control === 'app' ? 'app de teclas' : 'control directo'}: el juego está en su propia ventana.` : 'Listo para jugar.'}</div></div>
     <div class="datos">${datos.map(([t, v, alerta]) => `<div><div class="ayuda">${t}</div><div class="cifra${alerta ? ' alerta' : ''}">${esc(v)}</div></div>`).join('')}</div>
     <div class="acciones">${[['captura', 'Captura'], ['atras', 'Atrás'], ['inicio', 'Inicio'], ['recientes', 'Recientes'], ['bajar', 'Volumen −'], ['subir', 'Volumen +']].map(([o, t]) => `<button type="button" class="boton" data-accion="${o}">${t}</button>`).join('')}<button type="button" class="boton" data-carpeta="pictures">Abrir capturas</button><button type="button" class="boton" data-carpeta="videos">Abrir grabaciones</button></div>
   </section>
@@ -77,7 +77,10 @@ function teclas() {
     return `${cabeza}<section class="tarjeta filas">${apps}<div class="fila"><div class="texto ayuda">Actívala con su propio activador. Después pulsa Jugar y asigna las teclas dentro de esa app. Durante la partida, ${MOD_SCRCPY[a.modScrcpy]} suelta el mouse.</div><button type="button" class="boton" data-buscar>Buscar de nuevo</button></div></section>${riesgo()}`;
   }
   if (a.control === 'directo') return cabeza;
-  return cabeza + editor() + riesgo();
+  // Con mapeo propio, una app de teclas abierta en el celular mapearía a la vez.
+  const abiertas = E.apps.filter((x) => x.abierta);
+  const choque = abiertas.length ? `<section class="tarjeta filas">${abiertas.map((x) => `<div class="fila"><div class="texto"><div class="nombre alerta">${esc(x.nombre)} está abierta en el celular</div><div class="ayuda">También convierte teclas en toques. Con las dos a la vez, el joystick y los botones se vuelven locos.</div></div><button type="button" class="boton" data-cerrar-app="${x.id}">Cerrarla en el celular</button></div>`).join('')}</section>` : '';
+  return cabeza + choque + editor() + riesgo();
 }
 const riesgo = () => '<p class="ayuda nota">Algunos juegos, como Free Fire, pueden suspender cuentas por jugar con teclado y mouse. Pruébalo primero con una cuenta secundaria.</p>';
 
@@ -207,8 +210,8 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || !E) return;
   const d = b.dataset;
-  if (d.tab) { tab = d.tab; nota = ''; escucha = ''; pintar(); if (tab === 'teclas' && A().control === 'app') pedir('apps'); }
-  else if (d.set) guardar({ [d.set]: d.val }).then(() => { if (d.set === 'control' && d.val === 'app') pedir('apps'); });
+  if (d.tab) { tab = d.tab; nota = ''; escucha = ''; pintar(); if (tab === 'teclas' && A().control !== 'directo') pedir('apps'); }
+  else if (d.set) guardar({ [d.set]: d.val }).then(() => { if (d.set === 'control' && d.val !== 'directo') pedir('apps'); });
   else if (d.cambia) guardar({ [d.cambia]: !A()[d.cambia] });
   else if (d.modo) pedir('modo', d.modo);
   else if ('jugar' in d) pedir(E.sesion.activa ? 'terminar' : 'jugar');
@@ -216,6 +219,7 @@ document.addEventListener('click', (e) => {
   else if (d.accion) pedir(d.accion === 'captura' ? 'captura' : 'tecla', d.accion);
   else if (d.carpeta) pedir('carpeta', d.carpeta);
   else if (d.app) pedir('abrirApp', d.app);
+  else if (d.cerrarApp) pedir('cerrarApp', d.cerrarApp);
   else if ('buscar' in d) pedir('apps');
   else if (d.elegir) pedir('elegir', d.elegir);
   else if (d.wifi) pedir('wifi', d.wifi);

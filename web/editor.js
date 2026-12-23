@@ -101,7 +101,7 @@ class EditorTeclas {
     let cuerpo = '';
     if (k.tipo === 'toque') cuerpo = captar('tecla', 'Tecla') + raton;
     if (k.tipo === 'palanca') cuerpo = captar('arriba', 'Arriba') + captar('abajo', 'Abajo') + captar('izquierda', 'Izquierda') + captar('derecha', 'Derecha') + rango('radio', 'Recorrido', 3, 30, 1, ' %');
-    if (k.tipo === 'mira') cuerpo = '<p class="ayuda">Mueve la cámara con el mouse. Colócala en una zona libre de botones, a la derecha.</p>' + captar('cursor', 'Activar o soltar la mira') + rango('sx', 'Sensibilidad horizontal', 1, 100, 1, ' %') + rango('sy', 'Sensibilidad vertical', 1, 100, 1, ' %')
+    if (k.tipo === 'mira') cuerpo = '<p class="ayuda">Mueve la cámara con el mouse. Colócala en una zona libre de botones, a la derecha.</p>' + captar('cursor', 'Activar o soltar la mira') + rango('sx', 'Sensibilidad horizontal', 1, 200, 1, ' %') + rango('sy', 'Sensibilidad vertical', 1, 200, 1, ' %')
       + `<div class="fila suelta"><div class="nombre">Invertir arriba y abajo</div><button type="button" class="sw" role="switch" aria-checked="${k.invertir === true}" aria-label="Invertir arriba y abajo" data-e="invertir"><span></span></button></div>`;
     if (k.tipo === 'macro') {
       cuerpo = `${captar('tecla', 'Tecla')}${raton}

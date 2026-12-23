@@ -85,6 +85,9 @@ function crearAdb(ruta) {
     bateria: async (s) => leerBateria(await correr(en(s, 'shell', 'dumpsys', 'battery'))),
     tamano: async (s, real) => leerTamano(await correr(en(s, 'shell', 'dumpsys window displays | grep -E "mDisplayId=|cur="')), real),
     apps: async (s) => leerApps(await correr(en(s, 'shell', 'pm', 'list', 'packages'))),
+    /** true si esa app tiene algún proceso en marcha en el celular. */
+    corriendo: async (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) return false; return (await correr(en(s, 'shell', 'pidof', paquete)).catch(() => '')).trim() !== ''; },
+    cerrarApp: (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) throw new Error('App no válida'); return correr(en(s, 'shell', 'am', 'force-stop', paquete)); },
     abrir: (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) throw new Error('App no válida'); return correr(en(s, 'shell', 'monkey', '-p', paquete, '-c', 'android.intent.category.LAUNCHER', '1')); },
     tecla: (s, codigo) => correr(en(s, 'shell', 'input', 'keyevent', String(Number(codigo)))),
     captura: (s) => correr(en(s, 'exec-out', 'screencap', '-p'), { binario: true, espera: 15000 }),

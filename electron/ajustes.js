@@ -85,7 +85,7 @@ function sanearTecla(k) {
     r.arriba = tecla(k.arriba, 'KeyW'); r.abajo = tecla(k.abajo, 'KeyS');
     r.izquierda = tecla(k.izquierda, 'KeyA'); r.derecha = tecla(k.derecha, 'KeyD');
   }
-  if (k.tipo === 'mira') { r.sx = num(k.sx, 1, 100, 50); r.sy = num(k.sy, 1, 100, 45); r.invertir = k.invertir === true; }
+  if (k.tipo === 'mira') { r.sx = num(k.sx, 1, 200, 50); r.sy = num(k.sy, 1, 200, 45); r.invertir = k.invertir === true; }
   // Macro: una tecla que toca varios puntos, todos a la vez o uno tras otro.
   if (k.tipo === 'macro') {
     r.tecla = tecla(k.tecla, '');

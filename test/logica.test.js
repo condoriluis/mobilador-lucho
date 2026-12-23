@@ -17,7 +17,7 @@ test('un cambio parcial conserva el resto', () => {
 test('las teclas de un perfil se sanean', () => {
   const a = sanear({ perfiles: [{ nombre: 'P', teclas: [{ tipo: 'toque', tecla: '; rm', x: 500, y: -3 }, { tipo: 'otro' }, { tipo: 'mira', sx: 900 }] }] });
   assert.deepEqual(a.perfiles[0].teclas.map((k) => k.tipo), ['toque', 'mira']);
-  assert.equal(a.perfiles[0].teclas[0].tecla, ''); assert.equal(a.perfiles[0].teclas[0].x, 100); assert.equal(a.perfiles[0].teclas[1].sx, 100);
+  assert.equal(a.perfiles[0].teclas[0].tecla, ''); assert.equal(a.perfiles[0].teclas[0].x, 100); assert.equal(a.perfiles[0].teclas[1].sx, 200);
 });
 test('los atajos se sanean y no pueden repetirse', () => {
   const base = sanear({});

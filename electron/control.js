@@ -38,17 +38,28 @@ async function abrirControl(adb, serial, servidor, version, alFallar = () => {})
     `scid=${scid}`, 'log_level=warn', 'video=false', 'audio=false', 'control=true', 'tunnel_forward=true', 'cleanup=false',
     'send_device_meta=false', 'send_dummy_byte=true', 'power_on=false', 'clipboard_autosync=false'), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let enchufe = null, cerrado = false, avisado = false;
+  // Dedos que siguen apoyados, con su último sitio: hay que levantarlos antes de irse o se quedan pegados en el celular.
+  const apoyados = new Map();
   // El servidor escribe aquí sus errores. El más común: el celular no deja simular toques.
   const leer = (trozo) => {
     if (!avisado && /INJECT_EVENTS|Injecting input events/i.test(String(trozo))) { avisado = true; alFallar('permiso'); }
   };
   proceso.stdout.on('data', leer); proceso.stderr.on('data', leer);
   proceso.on('exit', () => { if (!cerrado) alFallar('cerrado'); });
+  /** Levanta todos los dedos que sigan apoyados. */
+  const soltarTodo = () => {
+    if (!enchufe || enchufe.destroyed) return;
+    for (const [id, d] of apoyados) enchufe.write(toque(1, id, d.x, d.y, d.ancho, d.alto));
+    apoyados.clear();
+  };
   const cerrar = () => {
     cerrado = true;
-    if (enchufe) enchufe.destroy();
+    soltarTodo();
+    // Se deja salir lo pendiente (los dedos levantados) antes de cortar.
+    const viejo = enchufe;
     enchufe = null;
-    proceso.kill();
+    if (viejo) { viejo.end(); setTimeout(() => viejo.destroy(), 300); }
+    setTimeout(() => proceso.kill(), 300);
     adb.correr(adb.en(serial, 'forward', '--remove', `tcp:${puerto}`)).catch(() => {});
     adb.correr(adb.en(serial, 'shell', 'rm', '-f', DESTINO)).catch(() => {}); // no se deja nada en el celular
   };
@@ -63,10 +74,12 @@ async function abrirControl(adb, serial, servidor, version, alFallar = () => {})
   enchufe.on('data', () => {});
   enchufe.on('error', () => {});
   return {
-    cerrar,
+    cerrar, soltarTodo,
     /** x e y van de 0 a 1 sobre la pantalla del celular en su giro actual. */
     tocar(accion, id, x, y, ancho, alto) {
-      if (enchufe && !enchufe.destroyed) enchufe.write(toque(accion, id, x * ancho, y * alto, ancho, alto));
+      if (!enchufe || enchufe.destroyed) return;
+      if (accion === 1) apoyados.delete(id); else apoyados.set(id, { x: x * ancho, y: y * alto, ancho, alto });
+      enchufe.write(toque(accion, id, x * ancho, y * alto, ancho, alto));
     },
   };
 }

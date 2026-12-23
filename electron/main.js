@@ -196,6 +196,7 @@ function ponerAtajo(tecla) {
 function pausa(si) {
   if (!capa || capa.isDestroyed()) return;
   capa.setIgnoreMouseEvents(si);
+  if (si && sesion.control) sesion.control.soltarTodo();
   capa.webContents.send('juego', { pausa: si });
 }
 function volverAlJuego() {
@@ -252,7 +253,14 @@ async function jugar(silencio = false) {
     }
     Object.assign(sesion, { activa: true, fps: null, serial: d.serial });
     abrirVideo();
-    if (sesion.control) abrirCapa();
+    if (sesion.control) {
+      abrirCapa();
+      // Si una app de teclas sigue abierta en el celular, las dos mapearían a la vez: se avisa.
+      buscarApps().then((apps) => {
+        const abiertas = apps.filter((a) => a.abierta).map((a) => a.nombre);
+        if (abiertas.length && sesion.activa && sesion.control) decir(`Dos mapeos a la vez: ${abiertas.join(' y ')} está abierta en el celular y también mapea. Ciérrala en «Teclas y mouse», o cambia a «App de teclas».`);
+      }).catch(() => {});
+    }
   } catch (e) {
     soltar();
     decir(`No se pudo iniciar: ${e.message}`);
@@ -308,6 +316,15 @@ function terminar() {
   });
 }
 
+/** Apps de teclas instaladas en el celular, y cuáles están abiertas ahora. */
+async function buscarApps() {
+  const d = elegido();
+  const apps = d ? await adb.apps(d.serial) : [];
+  for (const a of apps) a.abierta = await adb.corriendo(d.serial, a.paquete);
+  estado.apps = apps;
+  return apps;
+}
+
 // ---------- órdenes de la interfaz ----------
 let pctAntes = 60; // tamaño al que vuelve el botón de maximizar
 const TECLAS = { atras: 4, inicio: 3, recientes: 187, subir: 24, bajar: 25 };
@@ -322,6 +339,11 @@ const ORDENES = {
   guardar: (dato) => {
     const antes = ajustes;
     ajustes = sanear(dato, ajustes); guardarAjustes();
+    // Cambiar la forma de control con el juego abierto reinicia la partida: nunca quedan dos mapeos a la vez.
+    if (sesion.activa && (antes.control !== ajustes.control || antes.mando !== ajustes.mando)) {
+      terminar().then(() => jugar());
+      return foto();
+    }
     if (capa && !capa.isDestroyed()) {
       ponerAtajo(ajustes.atajoVolver); avisarCapa();
       if (antes.juegoPct !== ajustes.juegoPct || antes.ventana !== ajustes.ventana) recolocar();
@@ -368,7 +390,15 @@ const ORDENES = {
     return `data:image/png;base64,${(await adb.captura(d.serial)).toString('base64')}`;
   },
   carpeta: (dato) => shell.openPath(carpetaDe(dato === 'videos' ? 'videos' : 'pictures')),
-  apps: async () => { const d = elegido(); estado.apps = d ? await adb.apps(d.serial) : []; return foto(); },
+  apps: async () => { await buscarApps(); return foto(); },
+  // Cierra en el celular una app de teclas (K2er, GG Mouse Pro) que estorbaría al mapeo propio.
+  cerrarApp: async (dato) => {
+    const d = elegido(), a = estado.apps.find((x) => x.id === dato);
+    if (d && a) await adb.cerrarApp(d.serial, a.paquete);
+    await buscarApps();
+    if (estado.aviso.startsWith('Dos mapeos')) estado.aviso = '';
+    return foto();
+  },
   abrirApp: async (dato) => { const d = elegido(); const a = estado.apps.find((x) => x.id === dato); if (d && a) await adb.abrir(d.serial, a.paquete); },
   wifi: async (dato) => {
     const s = serialDe(dato);
