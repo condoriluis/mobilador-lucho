@@ -18,7 +18,8 @@ const mover = (dx, dy, veces) => new Promise((ok) => {
 });
 
 app.whenReady().then(async () => {
-  const v = new BrowserWindow({ width: 600, height: 300, title: 'Prueba de ventana', frame: false });
+  // Sin marco de ningún tipo, como la de scrcpy: con el normal, Windows añade un borde invisible que descuadra la medida.
+  const v = new BrowserWindow({ width: 600, height: 300, title: 'Prueba de ventana', frame: false, thickFrame: false, resizable: false });
   await v.loadURL('data:text/html,<title>Prueba de ventana</title>x'); await esperar(400);
   // Ventanas: encontrar, mover y ordenar.
   const h = nativa.buscar('Prueba de ventana');

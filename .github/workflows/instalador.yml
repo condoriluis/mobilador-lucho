@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, claude/app-inicial]
-    paths: [package.json, .github/workflows/instalador.yml]
+    paths: [package.json, .github/workflows/instalador.yml, 'test/windows/**']
 
 permissions:
   contents: write
