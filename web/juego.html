@@ -19,27 +19,19 @@
 </header>
 <div id="video"></div>
 <div id="guia" role="status"></div>
-<button type="button" id="pausa" hidden></button>
 <div id="barra" role="toolbar" aria-label="Edición de teclas" hidden>
-  <strong id="barra-titulo"></strong>
-  <button type="button" class="boton" data-b="lado">Mover panel</button>
+  <strong id="pista" role="status"></strong>
+  <div id="paleta" title="Púlsalo, o arrástralo a su sitio">
+    <button type="button" class="boton" data-t="palanca"><span class="ficha muestra palanca"></span>+ Palanca</button>
+    <button type="button" class="boton" data-t="mira"><span class="ficha muestra mira">+</span>+ Mira</button>
+    <button type="button" class="boton" data-t="macro"><span class="ficha muestra macro">M</span>+ Macro</button>
+  </div>
   <button type="button" class="boton" data-b="cancelar">Cancelar</button>
   <button type="button" class="boton principal" data-b="guardar">Guardar</button>
 </div>
 <button type="button" id="flotante" title="Configurar las teclas" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.5h13v7h-13zM4 7h1M7.500 7h1M11 7h1M5 9.500h6"/></svg>Teclas</button>
-<aside id="lateral" aria-label="Controles" hidden>
-  <div class="nombre">Arrastra un control al juego</div>
-  <div id="paleta">
-    <button type="button" data-t="toque"><span class="ficha muestra">F</span>Toque</button>
-    <button type="button" data-t="palanca"><span class="ficha muestra palanca"></span>Palanca</button>
-    <button type="button" data-t="mira"><span class="ficha muestra mira">+</span>Mira</button>
-    <button type="button" data-t="macro"><span class="ficha muestra macro">M</span>Macro</button>
-  </div>
+<aside id="lateral" aria-label="Botón elegido" hidden>
   <div id="panel"></div>
-  <div id="general">
-    <div class="nombre">Opacidad de las teclas al jugar</div>
-    <div class="rango"><input type="range" id="opacidad" aria-label="Opacidad de las teclas al jugar" min="10" max="100" step="5" value="45"><output id="opacidad-valor">45 %</output></div>
-  </div>
 </aside>
 <script src="teclas.js"></script>
 <script src="editor.js"></script>

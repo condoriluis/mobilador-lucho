@@ -12,7 +12,13 @@ import android.view.View;
  * Las posiciones del perfil van de 0 a 1 sobre la pantalla entera, no sobre esta vista.
  */
 final class VistaTeclas extends View {
-    interface Oyente { void alElegir(); void alMover(); }
+    interface Oyente {
+        /** Cambió el control elegido. */ void alElegir();
+        /** Se tocó un control sin arrastrarlo: se le quiere cambiar la tecla. */ void alTocar(boolean conMouse);
+        /** Doble toque en un sitio vacío (de 0 a 1): botón nuevo ahí. */ void alDoble(float x, float y);
+        /** Se tocó la × del control elegido. */ void alQuitar();
+        void alSoltar();
+    }
 
     Perfil perfil;
     int anchoReal = 1, altoReal = 1;
@@ -20,17 +26,23 @@ final class VistaTeclas extends View {
     int teclaMira;
     /** Control elegido (-1: ninguno) y cuál de sus puntos: 0 es el control, 1 en adelante los puntos de una macro. */
     int elegido = -1, punto;
+    /** El control elegido está esperando su tecla. */
+    boolean esperando;
     Oyente oyente;
 
     private final Paint relleno = new Paint(Paint.ANTI_ALIAS_FLAG), borde = new Paint(Paint.ANTI_ALIAS_FLAG), letra = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int[] sitio = new int[2];
     private final float r, rPunto, d;
-    private boolean arrastrando;
+    private boolean arrastrando, movido, enVacio;
+    private float x0, y0, difX, difY, vacioX, vacioY;
+    private long vacioCuando;
+    private final int holgura;
 
     VistaTeclas(Context c) {
         super(c);
         d = c.getResources().getDisplayMetrics().density;
         r = 20 * d; rPunto = 13 * d;
+        holgura = android.view.ViewConfiguration.get(c).getScaledTouchSlop();
         borde.setStyle(Paint.Style.STROKE);
         letra.setTextAlign(Paint.Align.CENTER); letra.setTypeface(Typeface.DEFAULT_BOLD);
     }
@@ -84,10 +96,20 @@ final class VistaTeclas extends View {
                     ficha(c, x, y, r, Teclas.nombre(k.tecla), m && punto == 0);
                     break;
                 }
-                default: ficha(c, x, y, r, Teclas.nombre(k.tecla), m);
+                default: ficha(c, x, y, r, m && esperando ? "…" : Teclas.nombre(k.tecla), m);
             }
         }
+        if (editable && elegido >= 0 && elegido < perfil.controles.size()) {
+            Perfil.Control k = perfil.controles.get(elegido);
+            float x = quitarX(k), y = quitarY(k), b = 4 * d;
+            relleno.setColor(0xF21A1D20); c.drawCircle(x, y, 11 * d, relleno);
+            borde.setColor(Ui.ALERTA); borde.setStrokeWidth(1.6f * d); c.drawCircle(x, y, 11 * d, borde);
+            c.drawLine(x - b, y - b, x + b, y + b, borde); c.drawLine(x - b, y + b, x + b, y - b, borde);
+        }
     }
+
+    private float quitarX(Perfil.Control k) { return px(k.x) + r + 6 * d; }
+    private float quitarY(Perfil.Control k) { return py(k.y) - r - 6 * d; }
 
     /** Busca qué hay bajo el dedo; lo último dibujado gana. Deja el resultado en `elegido` y `punto`. */
     private boolean buscar(float x, float y) {
@@ -104,29 +126,55 @@ final class VistaTeclas extends View {
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (!editable || perfil == null) return false;
+        // Los demás botones del mouse no arrastran: pueden ser justo la tecla que se quiere asignar.
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN && (e.getButtonState() & ~MotionEvent.BUTTON_PRIMARY) != 0) { arrastrando = false; enVacio = false; return true; }
         getLocationOnScreen(sitio);
+        float ex = e.getX(), ey = e.getY();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
+                x0 = ex; y0 = ey; movido = false; enVacio = false;
+                if (elegido >= 0 && elegido < perfil.controles.size()) {
+                    Perfil.Control k = perfil.controles.get(elegido);
+                    if (Math.hypot(ex - quitarX(k), ey - quitarY(k)) <= 18 * d) { arrastrando = false; if (oyente != null) oyente.alQuitar(); return true; }
+                }
                 int antes = elegido, antesPunto = punto;
-                arrastrando = buscar(e.getX(), e.getY());
-                if (!arrastrando) elegido = -1;
+                arrastrando = buscar(ex, ey);
+                if (arrastrando) {
+                    // Se arrastra desde donde se agarró: el control no salta al centro del dedo.
+                    Perfil.Control k = perfil.controles.get(elegido);
+                    float[] q = punto == 0 ? new float[] { k.x, k.y } : k.puntos.get(punto - 1);
+                    difX = px(q[0]) - ex; difY = py(q[1]) - ey;
+                } else { enVacio = true; elegido = -1; }
                 if (antes != elegido || antesPunto != punto) { if (oyente != null) oyente.alElegir(); invalidate(); }
                 return true;
             }
             case MotionEvent.ACTION_MOVE: {
+                if (!movido && Math.hypot(ex - x0, ey - y0) < holgura) return true;
+                movido = true;
                 if (!arrastrando || elegido < 0 || elegido >= perfil.controles.size()) return true;
                 Perfil.Control k = perfil.controles.get(elegido);
-                float x = Perfil.entre((e.getX() + sitio[0]) / anchoReal, 0, 1), y = Perfil.entre((e.getY() + sitio[1]) / altoReal, 0, 1);
+                float x = Perfil.entre((ex + difX + sitio[0]) / anchoReal, 0, 1), y = Perfil.entre((ey + difY + sitio[1]) / altoReal, 0, 1);
                 if (punto == 0) {
                     // Al mover una macro, sus puntos van con ella.
                     for (float[] q : k.puntos) { q[0] = Perfil.entre(q[0] + x - k.x, 0, 1); q[1] = Perfil.entre(q[1] + y - k.y, 0, 1); }
                     k.x = x; k.y = y;
                 } else if (punto - 1 < k.puntos.size()) { k.puntos.get(punto - 1)[0] = x; k.puntos.get(punto - 1)[1] = y; }
-                if (oyente != null) oyente.alMover();
                 invalidate();
                 return true;
             }
-            case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL: arrastrando = false; return true;
+            case MotionEvent.ACTION_UP: {
+                boolean toque = !movido;
+                if (arrastrando && oyente != null) { if (toque) oyente.alTocar(e.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE); else oyente.alSoltar(); }
+                if (enVacio && toque) {
+                    if (e.getEventTime() - vacioCuando < 400 && Math.hypot(ex - vacioX, ey - vacioY) < 40 * d) {
+                        vacioCuando = 0;
+                        if (oyente != null) oyente.alDoble(Perfil.entre((ex + sitio[0]) / anchoReal, 0, 1), Perfil.entre((ey + sitio[1]) / altoReal, 0, 1));
+                    } else { vacioCuando = e.getEventTime(); vacioX = ex; vacioY = ey; }
+                }
+                arrastrando = false; enVacio = false;
+                return true;
+            }
+            case MotionEvent.ACTION_CANCEL: arrastrando = false; enVacio = false; return true;
             default: return true;
         }
     }

@@ -50,8 +50,8 @@ function explicar(salida) {
   const graves = salida.split(/\r?\n/).filter((l) => /ERROR|WARN/.test(l)).join('\n');
   const s = (graves || salida).toLowerCase();
   if (s.includes('unauthorized')) return 'Acepta el permiso de depuración USB en la pantalla del celular.';
-  if (s.includes('inject_events') || s.includes('injecting input events')) return 'Activa «Depuración USB (ajustes de seguridad)» en las opciones de desarrollador y reinicia el celular.';
-  if (graves && s.includes('uhid')) return 'Este celular no admite el teclado y mouse físicos. Prueba con «Mapeo propio».';
+  if (s.includes('inject_events') || s.includes('injecting input events')) return 'Activa Depuración USB (ajustes de seguridad) en las opciones de desarrollador y reinicia el celular.';
+  if (graves && s.includes('uhid')) return 'Este celular no admite el teclado y mouse físicos. Prueba con Mapeo propio.';
   if (s.includes('could not find any adb device') || s.includes('device not found')) return 'No se encontró el celular. Revisa el cable.';
   if (graves && (s.includes('encoder') || s.includes('codec'))) return 'El celular no admite ese códec o esa calidad. Prueba con H.264 y menos FPS.';
   if (s.includes('more than one device')) return 'Hay varios celulares conectados. Elige uno en Celulares.';
@@ -89,4 +89,18 @@ function lineaCmd(programa, args) {
   return `"${piezas.map((t) => `"${t}"`).join(' ')}"`;
 }
 
-module.exports = { argumentos, leerFps, explicar, encajar, toque, lineaCmd };
+/** ¿Lleva el juego un rato por debajo de lo pedido? Una imagen quieta da pocos cuadros y no cuenta: por eso hay un mínimo. */
+function fpsBajos(muestras, pedidos) {
+  if (muestras.length < 8 || pedidos < 60) return false;
+  const orden = [...muestras].sort((a, b) => a - b);
+  return orden[1] >= 18 && orden[orden.length - 2] <= 42;
+}
+/** Quién frena, de lo más probable a lo menos, y qué se puede hacer. */
+function explicarFps({ ahorro, calor, saltados, pantallaOff }) {
+  if (ahorro) return 'Los FPS están bajos porque el celular tiene activado el ahorro de batería. Desactívalo para jugar.';
+  if (calor >= 2) return 'Los FPS están bajos porque el celular está caliente y Android lo está frenando. Déjalo enfriar, quítale la funda y usa Menos calor.';
+  if (saltados > 5) return 'Los FPS están bajos porque la PC no llega a dibujar todo el video. Baja la resolución en Video o cierra otros programas.';
+  return `El celular solo está entregando unos 30 FPS. Revisa los FPS dentro del propio juego (en Free Fire: Ajustes, Pantalla, FPS altos)${pantallaOff ? '; si ya están altos, prueba a jugar con la pantalla del celular encendida, en Rendimiento: algunos celulares frenan con la pantalla apagada' : ''}.`;
+}
+
+module.exports = { argumentos, leerFps, fpsBajos, explicarFps, explicar, encajar, toque, lineaCmd };

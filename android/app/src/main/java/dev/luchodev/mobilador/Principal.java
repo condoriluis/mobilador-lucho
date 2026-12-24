@@ -68,14 +68,14 @@ public class Principal extends Activity implements Enlace.Oyente {
         if (activando) return;
         if (!SinPc.instalado(this)) {
             new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("Activar sin PC")
-                    .setMessage("Hace falta la app Shizuku (gratis y de código abierto) y Android 11 o superior.\n\n1. Instala Shizuku desde Google Play.\n2. Ábrela y sigue «Iniciar mediante depuración inalámbrica»: te pide activar las Opciones de desarrollador y emparejar con un código, con el wifi encendido.\n3. Vuelve aquí y pulsa otra vez «Activar sin PC».\n\nHay que iniciar Shizuku de nuevo cada vez que el celular se reinicia.")
+                    .setMessage("1. Instala Shizuku, es gratis.\n2. Ábrela y elige Iniciar mediante depuración inalámbrica.\n3. Vuelve y pulsa Sin PC.\n\nNecesita Android 11 y wifi. Se repite al reiniciar el celular.")
                     .setNegativeButton("Cerrar", null)
-                    .setPositiveButton("Buscar Shizuku", (d, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + SinPc.SHIZUKU))); } catch (Exception e) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + SinPc.SHIZUKU))); } catch (Exception f) { decir("Busca «Shizuku» en Google Play."); } } }).show();
+                    .setPositiveButton("Buscar Shizuku", (d, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + SinPc.SHIZUKU))); } catch (Exception e) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + SinPc.SHIZUKU))); } catch (Exception f) { decir("Busca Shizuku en Google Play."); } } }).show();
             return;
         }
         if (!SinPc.enMarcha()) {
             new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("Shizuku no está iniciado")
-                    .setMessage("Abre Shizuku y pulsa «Iniciar» en «Iniciar mediante depuración inalámbrica» (con el wifi encendido). Después vuelve aquí.")
+                    .setMessage("Ábrelo, pulsa Iniciar y vuelve aquí.")
                     .setNegativeButton("Cerrar", null)
                     .setPositiveButton("Abrir Shizuku", (d, w) -> { Intent i = getPackageManager().getLaunchIntentForPackage(SinPc.SHIZUKU); if (i != null) startActivity(i); else decir("Abre Shizuku desde tus apps."); }).show();
             return;
@@ -106,31 +106,19 @@ public class Principal extends Activity implements Enlace.Oyente {
         esperando = al;
         if (enlace.conectado) enlace.enviar("CAPTURA");
         AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle(para)
-                .setMessage("Pulsa en tu teclado la tecla que quieras, o un botón del mouse.").setNegativeButton("Cancelar", null);
+                .setMessage("Pulsa una tecla o un botón del mouse.").setNegativeButton("Cancelar", null)
+                .setPositiveButton("Clic izquierdo", (d, w) -> tomarTecla(Teclas.CLIC));
         if (quitable) b.setNeutralButton("Sin tecla", (d, w) -> { ConTecla c = esperando; esperando = null; if (c != null) c.usar(0); });
         dialogoTecla = b.create();
         dialogoTecla.setOnKeyListener((d, k, e) -> {
-            int codigo = e.getScanCode();
-            // «Atrás» del propio celular cierra el diálogo; todo lo demás es la tecla elegida.
-            if (codigo <= 0 || (k == android.view.KeyEvent.KEYCODE_BACK && codigo != 1)) return false;
-            if (k == android.view.KeyEvent.KEYCODE_VOLUME_UP || k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN || k == android.view.KeyEvent.KEYCODE_POWER) return false;
+            int codigo = Teclas.de(e); // «Atrás» del propio celular cierra el diálogo; todo lo demás es la tecla elegida
+            if (codigo == 0) return false;
             if (e.getAction() == android.view.KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) tomarTecla(codigo);
             return true;
         });
         dialogoTecla.setOnDismissListener(d -> { if (esperando != null) esperando = null; if (enlace.conectado) enlace.enviar("NOCAPTURA"); });
         dialogoTecla.show();
-        View v = dialogoTecla.getWindow().getDecorView();
-        v.setOnGenericMotionListener((w, e) -> {
-            if (e.getActionMasked() == android.view.MotionEvent.ACTION_SCROLL) { tomarTecla(e.getAxisValue(android.view.MotionEvent.AXIS_VSCROLL) > 0 ? Teclas.RUEDA_ARRIBA : Teclas.RUEDA_ABAJO); return true; }
-            if (e.getActionMasked() != android.view.MotionEvent.ACTION_BUTTON_PRESS) return false;
-            switch (e.getActionButton()) { // el clic izquierdo no: hace falta para pulsar «Cancelar»
-                case android.view.MotionEvent.BUTTON_SECONDARY: tomarTecla(273); return true;
-                case android.view.MotionEvent.BUTTON_TERTIARY: tomarTecla(274); return true;
-                case android.view.MotionEvent.BUTTON_BACK: tomarTecla(275); return true;
-                case android.view.MotionEvent.BUTTON_FORWARD: tomarTecla(276); return true;
-                default: return false;
-            }
-        });
+        dialogoTecla.getWindow().getDecorView().setOnGenericMotionListener((w, e) -> { int codigo = Teclas.de(e); if (codigo == 0) return false; tomarTecla(codigo); return true; });
     }
 
     private void tomarTecla(int codigo) {
@@ -159,46 +147,78 @@ public class Principal extends Activity implements Enlace.Oyente {
         return f;
     }
 
+    /** Un nombre con su tecla debajo de una sola mirada: dos por renglón. */
+    private View celda(String nombre, View.OnClickListener alNombre, int codigo, View.OnClickListener alTecla) {
+        LinearLayout f = Ui.fila(this);
+        TextView t = Ui.texto(this, nombre, 14, Ui.SUAVE);
+        t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setGravity(Gravity.CENTER_VERTICAL); t.setMinHeight(Ui.dp(this, 44));
+        if (alNombre != null) t.setOnClickListener(alNombre);
+        f.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        f.addView(tecla(codigo, alTecla), new LinearLayout.LayoutParams(Ui.dp(this, 76), ViewGroup.LayoutParams.WRAP_CONTENT));
+        return f;
+    }
+    private TextView tecla(int codigo, View.OnClickListener al) {
+        TextView b = Ui.boton(this, codigo > 0 ? Teclas.nombre(codigo) : "Elegir", false);
+        b.setTextSize(13); b.setMaxLines(1); b.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+        b.setAutoSizeTextTypeUniformWithConfiguration(8, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        if (codigo <= 0) b.setTextColor(Ui.ALERTA);
+        b.setOnClickListener(al);
+        return b;
+    }
+
     private void tarjetaTeclas(final List<Perfil> perfiles, final int elegido) {
         final Perfil q = perfiles.get(elegido);
         LinearLayout t = Ui.tarjeta(this);
-        t.addView(Ui.titulo(this, "Teclas de «" + q.nombre + "»"));
-        t.addView(Ui.texto(this, "Toca una tecla para cambiarla, o su nombre para renombrarla. Dónde toca cada una se acomoda sobre el juego.", 13, Ui.SUAVE), Ui.ancho(this, 4));
+        LinearLayout cabeza = Ui.fila(this);
+        cabeza.addView(Ui.titulo(this, "Teclas"), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView editar = Ui.boton(this, "Editar en pantalla", false);
+        editar.setTextSize(14); editar.setTextColor(Ui.ACENTO);
+        editar.setOnClickListener(v -> {
+            if (!Settings.canDrawOverlays(this)) { decir("Primero da el permiso."); return; }
+            try { startForegroundService(new Intent(this, Servicio.class).setAction(Servicio.EDITAR)); } catch (Exception e) { decir("No se pudo abrir el editor."); }
+        });
+        cabeza.addView(editar);
+        t.addView(cabeza);
         final Runnable guardar = () -> { Datos.guardarPerfiles(this, perfiles); recargar(); };
+        LinearLayout par = null;
+        LinearLayout deslizadores = Ui.columna(this);
         for (int i = 0; i < q.controles.size(); i++) {
             final Perfil.Control k = q.controles.get(i);
             final String titulo = k.nombre.isEmpty() ? k.nombreTipo() + " " + (i + 1) : k.nombre;
-            final View.OnClickListener renombrar = v -> pedirNombre("Nombre del control", k.nombre, n -> { k.nombre = n.length() > 24 ? n.substring(0, 24) : n; guardar.run(); });
-            if (k.tipo == Perfil.TOQUE || k.tipo == Perfil.MACRO)
-                t.addView(filaTecla(titulo, k.nombre.isEmpty() ? null : k.nombreTipo(), renombrar, k.tecla, v -> pedirTecla("Tecla para «" + titulo + "»", false, c -> { k.tecla = c; guardar.run(); })), Ui.ancho(this, 6));
-            else if (k.tipo == Perfil.PALANCA) {
-                t.addView(filaTecla(titulo + ": arriba", null, renombrar, k.arriba, v -> pedirTecla("Arriba", false, c -> { k.arriba = c; guardar.run(); })), Ui.ancho(this, 6));
-                t.addView(filaTecla(titulo + ": abajo", null, renombrar, k.abajo, v -> pedirTecla("Abajo", false, c -> { k.abajo = c; guardar.run(); })), Ui.ancho(this, 6));
-                t.addView(filaTecla(titulo + ": izquierda", null, renombrar, k.izquierda, v -> pedirTecla("Izquierda", false, c -> { k.izquierda = c; guardar.run(); })), Ui.ancho(this, 6));
-                t.addView(filaTecla(titulo + ": derecha", null, renombrar, k.derecha, v -> pedirTecla("Derecha", false, c -> { k.derecha = c; guardar.run(); })), Ui.ancho(this, 6));
+            if (k.tipo == Perfil.PALANCA) {
+                LinearLayout f = Ui.fila(this);
+                f.addView(Ui.texto(this, titulo, 14, Ui.SUAVE), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f));
+                f.addView(tecla(k.arriba, v -> pedirTecla("Arriba", false, c -> { k.arriba = c; guardar.run(); })), Ui.parte(this, 4));
+                f.addView(tecla(k.izquierda, v -> pedirTecla("Izquierda", false, c -> { k.izquierda = c; guardar.run(); })), Ui.parte(this, 4));
+                f.addView(tecla(k.abajo, v -> pedirTecla("Abajo", false, c -> { k.abajo = c; guardar.run(); })), Ui.parte(this, 4));
+                f.addView(tecla(k.derecha, v -> pedirTecla("Derecha", false, c -> { k.derecha = c; guardar.run(); })), Ui.parte(this, 4));
+                t.addView(f, Ui.ancho(this, 8));
             } else if (k.tipo == Perfil.MIRA) {
-                t.addView(Ui.barra(this, titulo + ", sensibilidad horizontal", 1, 200, k.sx, "", v -> { k.sx = v; Datos.guardarPerfiles(this, perfiles); avisarServicio(); }), Ui.ancho(this, 10));
-                t.addView(Ui.barra(this, titulo + ", sensibilidad vertical", 1, 200, k.sy, "", v -> { k.sy = v; Datos.guardarPerfiles(this, perfiles); avisarServicio(); }), Ui.ancho(this, 4));
+                deslizadores.addView(Ui.barra(this, "Sensibilidad horizontal", 1, 200, k.sx, "", v -> { k.sx = v; Datos.guardarPerfiles(this, perfiles); avisarServicio(); }), Ui.ancho(this, 10));
+                deslizadores.addView(Ui.barra(this, "Sensibilidad vertical", 1, 200, k.sy, "", v -> { k.sy = v; Datos.guardarPerfiles(this, perfiles); avisarServicio(); }), Ui.ancho(this, 0));
+            } else {
+                View c = celda(titulo, v -> pedirNombre("Nombre", k.nombre, n -> { k.nombre = n.length() > 24 ? n.substring(0, 24) : n; guardar.run(); }), k.tecla,
+                        v -> pedirTecla(titulo, false, x -> { avisarSiMaestra(x); k.tecla = x; guardar.run(); }));
+                if (par == null) { par = Ui.fila(this); t.addView(par, Ui.ancho(this, 6)); par.addView(c, Ui.parte(this, 0)); }
+                else { par.addView(c, Ui.parte(this, 14)); par = null; }
             }
         }
-        TextView editar = Ui.boton(this, "Añadir o mover teclas en la pantalla", true);
-        editar.setOnClickListener(v -> {
-            if (!Settings.canDrawOverlays(this)) { decir("Primero da el permiso del paso 1."); return; }
-            try { startForegroundService(new Intent(this, Servicio.class).setAction(Servicio.EDITAR)); } catch (Exception e) { decir("No se pudo abrir el editor: " + e.getMessage()); }
-        });
-        t.addView(editar, Ui.ancho(this, 12));
+        if (par != null) par.addView(new View(this), Ui.parte(this, 14));
+        t.addView(deslizadores);
         cuerpo.addView(t, Ui.ancho(this, 12));
     }
 
+    private void avisarSiMaestra(int c) { String uso = Datos.usoMaestra(this, c); if (!uso.isEmpty()) decir(Teclas.nombre(c) + " ya es un atajo: " + uso); }
+
     private void tarjetaMaestras() {
         LinearLayout t = Ui.tarjeta(this);
-        t.addView(Ui.titulo(this, "Teclas maestras y cursor"));
-        t.addView(Ui.texto(this, "Valen en todos los perfiles y nunca llegan al juego.", 13, Ui.SUAVE), Ui.ancho(this, 4));
-        t.addView(filaTecla("Cursor / mira", "Cambia entre el cursor y mover la cámara", null, Datos.teclaMira(this), v -> pedirTecla("Cursor / mira", true, c -> { Datos.maestra(this, "teclaMira", c); recargar(); })), Ui.ancho(this, 8));
-        t.addView(filaTecla("Activar / pausar", "Enciende y apaga todas las teclas", null, Datos.teclaMapeo(this), v -> pedirTecla("Activar / pausar las teclas", true, c -> { Datos.maestra(this, "teclaMapeo", c); recargar(); })), Ui.ancho(this, 6));
-        t.addView(filaTecla("Ver / ocultar", "Muestra u oculta las teclas sobre el juego", null, Datos.teclaVer(this), v -> pedirTecla("Ver / ocultar las teclas", true, c -> { Datos.maestra(this, "teclaVer", c); recargar(); })), Ui.ancho(this, 6));
+        t.addView(Ui.titulo(this, "Atajos y cursor"));
+        t.addView(filaTecla("Cambiar entre cursor y mira", null, null, Datos.teclaMira(this), v -> pedirTecla("Cursor o mira", true, c -> { Datos.maestra(this, "teclaMira", c); recargar(); })), Ui.ancho(this, 8));
+        t.addView(filaTecla("Activar o pausar", null, null, Datos.teclaMapeo(this), v -> pedirTecla("Activar o pausar", true, c -> { Datos.maestra(this, "teclaMapeo", c); recargar(); })), Ui.ancho(this, 6));
+        t.addView(filaTecla("Ver u ocultar teclas", null, null, Datos.teclaVer(this), v -> pedirTecla("Ver u ocultar teclas", true, c -> { Datos.maestra(this, "teclaVer", c); recargar(); })), Ui.ancho(this, 6));
         t.addView(Ui.barra(this, "Velocidad del cursor", 10, 200, Datos.velocidadCursor(this), "", v -> { Datos.velocidadCursor(this, v); avisarServicio(); }), Ui.ancho(this, 12));
-        t.addView(Ui.barra(this, "Tamaño del cursor", 16, 56, Datos.tamanoCursor(this), "", v -> { Datos.tamanoCursor(this, v); avisarServicio(); }), Ui.ancho(this, 4));
+        t.addView(Ui.barra(this, "Tamaño del cursor", 16, 56, Datos.tamanoCursor(this), "", v -> { Datos.tamanoCursor(this, v); avisarServicio(); }), Ui.ancho(this, 0));
+        t.addView(Ui.barra(this, "Opacidad de las teclas", 20, 100, Datos.opacidad(this), " %", v -> { Datos.opacidad(this, v); avisarServicio(); }), Ui.ancho(this, 0));
         cuerpo.addView(t, Ui.ancho(this, 12));
     }
 
@@ -213,24 +233,6 @@ public class Principal extends Activity implements Enlace.Oyente {
         l.rightMargin = Ui.dp(this, 10);
         v.setLayoutParams(l);
         return v;
-    }
-
-    private View paso(String numero, String titulo, String detalle, boolean hecho) {
-        LinearLayout f = Ui.fila(this);
-        f.setGravity(Gravity.TOP);
-        TextView n = Ui.texto(this, hecho ? "✓" : numero, 13, hecho ? Ui.SOBRE_ACENTO : Ui.TINTA);
-        n.setGravity(Gravity.CENTER); n.setTypeface(Typeface.DEFAULT_BOLD);
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL); g.setColor(hecho ? Ui.ACENTO : Ui.BOTON);
-        n.setBackground(g);
-        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26));
-        l.rightMargin = Ui.dp(this, 12);
-        f.addView(n, l);
-        LinearLayout c = Ui.columna(this);
-        c.addView(Ui.texto(this, titulo, 15, Ui.TINTA));
-        if (detalle != null) c.addView(Ui.texto(this, detalle, 13, Ui.SUAVE));
-        f.addView(c, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        return f;
     }
 
     private void pintar() {
@@ -248,74 +250,63 @@ public class Principal extends Activity implements Enlace.Oyente {
         TextView marca = Ui.texto(this, "Mobilador USB", 20, Ui.TINTA);
         marca.setTypeface(Typeface.DEFAULT_BOLD);
         nombres.addView(marca);
-        nombres.addView(Ui.texto(this, "por luchodev · teclado y mouse para tus juegos", 13, Ui.SUAVE));
-        cabecera.addView(nombres);
+        nombres.addView(Ui.texto(this, "por luchodev", 13, Ui.SUAVE));
+        cabecera.addView(nombres, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        cabecera.addView(punto(conectado ? Ui.ACENTO : Ui.ALERTA));
+        cabecera.addView(Ui.texto(this, conectado ? "Listo" : "Sin activar", 14, conectado ? Ui.ACENTO : Ui.ALERTA));
         cuerpo.addView(cabecera);
 
-        // Estado y pasos
-        LinearLayout estado = Ui.tarjeta(this);
-        LinearLayout linea = Ui.fila(this);
-        linea.addView(punto(conectado ? Ui.ACENTO : Ui.ALERTA));
-        linea.addView(Ui.titulo(this, conectado ? "Servicio activo" : enlace.anticuado ? "Activa el servicio otra vez" : "Servicio sin activar"));
-        estado.addView(linea);
-        if (conectado) {
-            estado.addView(Ui.texto(this, "Teclado: " + (enlace.teclados > 0 ? "conectado" : "no hay") + "   ·   Mouse: " + (enlace.mouses > 0 ? "conectado" : "no hay"), 14, Ui.SUAVE), Ui.ancho(this, 6));
-            if (enlace.teclados == 0 && enlace.mouses == 0)
-                estado.addView(Ui.texto(this, "Conecta un teclado y un mouse al celular (cable OTG o Bluetooth), o usa los de la PC con Mobilador USB en modo «App de teclas».", 13, Ui.SUAVE), Ui.ancho(this, 6));
-        } else {
-            estado.addView(Ui.texto(this, enlace.anticuado ? "La app se actualizó y en el celular sigue el servicio anterior. Repite el paso 2 para usar el nuevo." : "El servicio es lo que convierte tus teclas en toques. Android solo deja arrancarlo con permisos de depuración, y hay que repetirlo cada vez que el celular se reinicia.", 13, Ui.SUAVE), Ui.ancho(this, 6));
-        }
-        if (!problemaArchivos.isEmpty()) {
-            TextView aviso = Ui.texto(this, problemaArchivos, 13, Ui.ALERTA);
-            estado.addView(aviso, Ui.ancho(this, 8));
-        }
-        cuerpo.addView(estado, Ui.ancho(this, 16));
-
-        LinearLayout pasos = Ui.tarjeta(this);
-        pasos.addView(Ui.titulo(this, "Para dejarlo listo"));
-        pasos.addView(paso("1", "Permite mostrar sobre otras apps", permiso ? null : "Hace falta para dibujar las teclas encima del juego.", permiso), Ui.ancho(this, 12));
+        // Lo que toca hacer ahora, y nada más: permiso, activar o jugar.
+        LinearLayout ahora = Ui.tarjeta(this);
         if (!permiso) {
+            ahora.addView(Ui.titulo(this, "Permite mostrar sobre otras apps"));
             TextView dar = Ui.boton(this, "Dar permiso", true);
-            dar.setOnClickListener(v -> { try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)); } catch (Exception f) { decir("Búscalo en Ajustes › Apps › Mobilador USB › Mostrar sobre otras apps."); } } });
-            pasos.addView(dar, Ui.ancho(this, 8));
-        }
-        pasos.addView(paso("2", "Activa el servicio", conectado ? null : "Sin PC: con la app Shizuku y la depuración inalámbrica (Android 11 o superior). Con PC: conecta el celular por USB y, en Mobilador USB para PC, pulsa «Activar en el celular».", conectado), Ui.ancho(this, 14));
-        if (!conectado) {
-            TextView sinPc = Ui.boton(this, activando ? "Activando…" : "Activar sin PC", true);
+            dar.setOnClickListener(v -> { try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)); } catch (Exception f) { decir("Está en Ajustes, Apps, Mobilador USB."); } } });
+            ahora.addView(dar, Ui.ancho(this, 12));
+        } else if (!conectado) {
+            ahora.addView(Ui.titulo(this, enlace.anticuado ? "App actualizada: activa otra vez" : "Activa el servicio"));
+            LinearLayout f = Ui.fila(this);
+            TextView sinPc = Ui.boton(this, activando ? "Activando…" : "Sin PC", true), conPc = Ui.boton(this, "Con PC", false);
             sinPc.setEnabled(!activando);
             sinPc.setOnClickListener(v -> activarSinPc());
-            pasos.addView(sinPc, Ui.ancho(this, 8));
-            TextView copiar = Ui.boton(this, "Copiar el comando (para hacerlo a mano)", false);
-            copiar.setOnClickListener(v -> { ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Activar Mobilador USB", Datos.COMANDO)); decir("Comando copiado."); });
-            pasos.addView(copiar, Ui.ancho(this, 8));
+            conPc.setOnClickListener(v -> new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("Activar con PC")
+                    .setMessage("1. Conecta el celular por USB.\n2. En la PC abre Mobilador USB, Teclas y mouse.\n3. Pulsa Activar en el celular.")
+                    .setPositiveButton("Entendido", null)
+                    .setNeutralButton("Copiar comando", (d, w) -> { ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Mobilador USB", Datos.COMANDO)); decir("Comando copiado"); }).show());
+            f.addView(sinPc, Ui.parte(this, 0)); f.addView(conPc, Ui.parte(this, 8));
+            ahora.addView(f, Ui.ancho(this, 12));
+        } else ahora.addView(Ui.titulo(this, enlace.teclados > 0 && enlace.mouses > 0 ? "Teclado y mouse conectados" : enlace.teclados > 0 ? "Teclado conectado, falta el mouse" : enlace.mouses > 0 ? "Mouse conectado, falta el teclado" : "Conecta tu teclado y mouse"));
+        if (!problemaArchivos.isEmpty()) ahora.addView(Ui.texto(this, problemaArchivos, 13, Ui.ALERTA), Ui.ancho(this, 8));
+        if (permiso) {
+            TextView iniciar = Ui.boton(this, enMarcha ? "Cerrar botón flotante" : "Abrir botón flotante", conectado && !enMarcha);
+            iniciar.setOnClickListener(v -> {
+                if (Servicio.enMarcha) stopService(new Intent(this, Servicio.class));
+                else { try { startForegroundService(new Intent(this, Servicio.class)); } catch (Exception e) { decir("No se pudo iniciar."); } }
+                cuerpo.postDelayed(() -> { if (visible) pintar(); }, 400);
+            });
+            ahora.addView(iniciar, Ui.ancho(this, conectado ? 12 : 8));
         }
-        pasos.addView(paso("3", "Inicia el botón flotante y abre tu juego", "Desde el botón flotante activas las teclas y las acomodas sobre los botones del juego.", enMarcha), Ui.ancho(this, 14));
-        TextView iniciar = Ui.boton(this, enMarcha ? "Detener el botón flotante" : "Iniciar el botón flotante", !enMarcha);
-        iniciar.setEnabled(permiso || enMarcha);
-        if (!permiso && !enMarcha) iniciar.setTextColor(Ui.SUAVE);
-        iniciar.setOnClickListener(v -> {
-            if (Servicio.enMarcha) stopService(new Intent(this, Servicio.class));
-            else { try { startForegroundService(new Intent(this, Servicio.class)); } catch (Exception e) { decir("No se pudo iniciar: " + e.getMessage()); } }
-            cuerpo.postDelayed(() -> { if (visible) pintar(); }, 400);
-        });
-        pasos.addView(iniciar, Ui.ancho(this, 10));
-        cuerpo.addView(pasos, Ui.ancho(this, 12));
+        cuerpo.addView(ahora, Ui.ancho(this, 16));
 
         // Perfiles
         final List<Perfil> perfiles = Datos.perfiles(this);
         final int elegido = Datos.elegido(this);
         LinearLayout tarjeta = Ui.tarjeta(this);
-        tarjeta.addView(Ui.titulo(this, "Perfil de teclas"));
-        tarjeta.addView(Ui.texto(this, "Un perfil por juego.", 13, Ui.SUAVE), Ui.ancho(this, 4));
+        tarjeta.addView(Ui.titulo(this, "Perfil"));
+        LinearLayout pastillas = Ui.fila(this);
         for (int i = 0; i < perfiles.size(); i++) {
             final int n = i;
-            Perfil q = perfiles.get(i);
-            TextView b = Ui.boton(this, q.nombre + "   ·   " + q.controles.size() + " controles", false);
-            b.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-            if (i == elegido) { b.setBackground(Ui.caja(0xFF1D2A28, Ui.dp(this, 8), Ui.ACENTO)); b.setTypeface(Typeface.DEFAULT_BOLD); }
+            TextView b = Ui.boton(this, perfiles.get(i).nombre, false);
+            if (i == elegido) { b.setBackground(Ui.caja(0xFF1D2A28, Ui.dp(this, 8), Ui.ACENTO)); b.setTextColor(Ui.ACENTO); b.setTypeface(Typeface.DEFAULT_BOLD); }
             b.setOnClickListener(v -> { Datos.elegir(this, n); recargar(); });
-            tarjeta.addView(b, Ui.ancho(this, i == 0 ? 10 : 6));
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            l.rightMargin = Ui.dp(this, 6);
+            pastillas.addView(b, l);
         }
+        android.widget.HorizontalScrollView carril = new android.widget.HorizontalScrollView(this);
+        carril.setHorizontalScrollBarEnabled(false);
+        carril.addView(pastillas);
+        tarjeta.addView(carril, Ui.ancho(this, 10));
         LinearLayout acciones = Ui.fila(this);
         TextView nuevo = Ui.boton(this, "Nuevo", false), renombrar = Ui.boton(this, "Renombrar", false), duplicar = Ui.boton(this, "Duplicar", false), eliminar = Ui.boton(this, "Eliminar", false);
         nuevo.setOnClickListener(v -> pedirNombre("Nuevo perfil", "", nombre -> { Perfil q = Perfil.inicial(); q.nombre = nombre; perfiles.add(q); Datos.guardarPerfiles(this, perfiles); Datos.elegir(this, perfiles.size() - 1); recargar(); }));
@@ -324,7 +315,7 @@ public class Principal extends Activity implements Enlace.Oyente {
         eliminar.setTextColor(perfiles.size() > 1 ? Ui.ALERTA : Ui.SUAVE);
         eliminar.setOnClickListener(v -> {
             if (perfiles.size() <= 1) { decir("Tiene que quedar al menos un perfil."); return; }
-            new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("Eliminar «" + perfiles.get(elegido).nombre + "»").setMessage("Se borran sus teclas. No se puede deshacer.")
+            new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("Eliminar " + perfiles.get(elegido).nombre + "").setMessage("No se puede deshacer.")
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Eliminar", (d, w) -> { perfiles.remove(elegido); Datos.guardarPerfiles(this, perfiles); Datos.elegir(this, Math.max(0, elegido - 1)); recargar(); }).show();
         });
@@ -336,21 +327,11 @@ public class Principal extends Activity implements Enlace.Oyente {
         tarjetaTeclas(perfiles, elegido);
         tarjetaMaestras();
 
-        // Ajustes
-        LinearLayout ajustes = Ui.tarjeta(this);
-        ajustes.addView(Ui.titulo(this, "Teclas sobre el juego"));
-        final boolean ver = Datos.verTeclas(this);
-        TextView mostrar = Ui.boton(this, ver ? "Se muestran mientras juegas" : "Ocultas mientras juegas", false);
-        mostrar.setOnClickListener(v -> { Datos.verTeclas(this, !ver); recargar(); });
-        ajustes.addView(mostrar, Ui.ancho(this, 10));
-        ajustes.addView(Ui.barra(this, "Opacidad", 20, 100, Datos.opacidad(this), " %", v -> { Datos.opacidad(this, v); avisarServicio(); }), Ui.ancho(this, 10));
-        cuerpo.addView(ajustes, Ui.ancho(this, 12));
-
-        TextView nota = Ui.texto(this, "Algunos juegos no permiten jugar con teclado y mouse y pueden suspender la cuenta. Úsalo bajo tu responsabilidad.", 12, Ui.SUAVE);
-        cuerpo.addView(nota, Ui.ancho(this, 16));
         String version = "";
         try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { /* sin versión */ }
-        cuerpo.addView(Ui.texto(this, "Versión " + version + " · usa scrcpy-server (Apache 2.0) para simular los toques.", 12, Ui.SUAVE), Ui.ancho(this, 6));
+        TextView nota = Ui.texto(this, "Algunos juegos pueden suspender cuentas por usar teclado y mouse.\nVersión " + version + ". Usa scrcpy y Shizuku, Apache 2.0.", 12, Ui.SUAVE);
+        nota.setGravity(Gravity.CENTER);
+        cuerpo.addView(nota, Ui.ancho(this, 16));
     }
 
     private void avisarServicio() {

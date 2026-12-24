@@ -1,8 +1,8 @@
 'use strict';
 // Nombre legible de un código de tecla o botón del mouse. Lo usan el panel y la capa del juego.
 const NOMBRES = { Space: 'Espacio', ShiftLeft: 'Shift', ShiftRight: 'Shift der.', ControlLeft: 'Ctrl', ControlRight: 'Ctrl der.', AltLeft: 'Alt', AltRight: 'Alt Gr',
-  Tab: 'Tab', Enter: 'Enter', Backspace: 'Borrar', CapsLock: 'Mayús', Escape: 'Esc', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
-  Backquote: 'º', Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Semicolon: 'Ñ', Quote: '´', BracketLeft: '[', BracketRight: ']', Backslash: '\\',
+  Tab: 'Tab', Enter: 'Enter', Backspace: 'Borrar', CapsLock: 'Bloq Mayús', Escape: 'Esc', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+  Backquote: 'Junto al 1', Minus: 'Menos', Equal: 'Igual', Comma: 'Coma', Period: 'Punto', Slash: 'Guion', Semicolon: 'Ñ', Quote: 'Junto a Ñ', BracketLeft: 'Junto a P', BracketRight: 'Más', Backslash: 'Junto a Enter',
   Insert: 'Insert', Delete: 'Supr', Home: 'Inicio', End: 'Fin', PageUp: 'Re Pág', PageDown: 'Av Pág',
   Mouse0: 'Clic izq.', Mouse1: 'Clic rueda', Mouse2: 'Clic der.', Mouse3: 'Lateral 1', Mouse4: 'Lateral 2',
   WheelUp: 'Rueda arriba', WheelDown: 'Rueda abajo' };

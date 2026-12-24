@@ -42,3 +42,7 @@ label { display: block; margin-bottom: 6px; font-weight: 600; }
 .editor label { margin-bottom: -8px; }
 .editor .rango { flex: none; min-width: 0; }
 @media (prefers-reduced-motion: no-preference) { .sw span::after { transition: left .12s; } }
+/* La × que quita el botón elegido, pegada a su esquina, y el botón que espera su tecla. */
+.quitar { position: absolute; z-index: 3; width: 24px; height: 24px; margin: -30px 0 0 14px; padding: 0; border: 1px solid var(--borde); border-radius: 50%; background: var(--lado); color: var(--tinta); font: 700 15px/1 "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+.quitar:hover { border-color: var(--acento); background: var(--acento-fondo); }
+.ficha.esperando { border-color: var(--acento); box-shadow: 0 0 0 3px var(--acento-fondo); }

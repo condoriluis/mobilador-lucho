@@ -78,7 +78,7 @@ static Dedo dedos[MAX_DEDOS];
 static int ndedos;
 static unsigned char pulsadas[MAX_TECLA / 8 + 1];
 static int ancho = 2400, alto = 1080;   // pantalla tal como está girada
-static int tecla_mira = KEY_GRAVE, tecla_mapeo, tecla_ver; // teclas maestras (0: ninguna)
+static int tecla_mira = KEY_CAPSLOCK, tecla_mapeo, tecla_ver; // teclas maestras (0: ninguna)
 static int activo, apuntando, capturando, recentrando;
 static double pend_x, pend_y;
 static int canal = -1, canal_roto;      // canal de control de scrcpy-server
@@ -218,7 +218,7 @@ static void por_tecla(int tecla, int abajo) {
 //   en ese momento, cuando no se nota.
 // - Al volver, la pausa dura más que un cuadro del juego y el dedo nuevo lleva otro número: así el juego no confunde la
 //   vuelta con un arrastre hacia atrás. Lo que se mueva el mouse mientras tanto se guarda y se aplica después.
-#define MIRA_CADA_MS 5
+#define MIRA_CADA_MS 7        // unos 140 por segundo, como una pantalla táctil: más solo le quita cuadros al juego
 #define MIRA_PAUSA_MS 18
 #define MIRA_ASIENTO_MS 8
 #define MIRA_REPOSO_MS 140
@@ -282,7 +282,7 @@ static void reposo(void) {
 }
 
 // ---------- cursor propio ----------
-#define CURSOR_CADA_MS 6
+#define CURSOR_CADA_MS 8
 static double cur_x = 0.5, cur_y = 0.5, cur_vel = 50; // posición de 0 a 1
 static int cur_abajo, cur_sucio, cur_programado;
 static int64_t cur_enviado;
@@ -347,7 +347,10 @@ static void poner_mira(int si) {
 /** Una tecla o un botón del mouse. `valor`: 1 pulsada, 0 soltada. */
 static void tecla(int codigo, int valor, int del_mouse) {
   if (codigo <= 0 || codigo >= MAX_TECLA) return;
-  if (capturando) { if (valor == 1) { capturando = 0; reservas(); decir("TECLA %d\n", codigo); } return; }
+  if (capturando) { // el clic izquierdo no se captura: hace falta para manejar el editor
+    if (valor == 1 && codigo != BTN_LEFT) { capturando = 0; reservas(); decir("TECLA %d\n", codigo); }
+    return;
+  }
   // Teclas maestras. Las de activar y mostrar las atiende la app, y valen también con el mapeo en pausa.
   if (codigo == tecla_mapeo || codigo == tecla_ver) { if (valor == 1) decir("PEDIDO %s\n", codigo == tecla_mapeo ? "MAPEO" : "VER"); return; }
   if (!activo) return;
@@ -466,8 +469,8 @@ static char llave[128];
 
 static int bit(const unsigned char *b, int n) { return (b[n / 8] >> (n % 8)) & 1; }
 static void reservar(Entrada *e, int si) { if (e->reservado == si) return; if (ioctl(e->fd, EVIOCGRAB, si ? 1 : 0) == 0) e->reservado = si; }
-/** Teclado y mouse son del servicio mientras el mapeo está activo o se espera una tecla; si no, de Android. */
-static void reservas(void) { for (int i = 0; i < nentradas; i++) reservar(&entradas[i], activo || capturando); }
+/** Con el mapeo activo, teclado y mouse son del servicio. Al esperar una tecla solo el teclado: el mouse sigue moviendo el editor. */
+static void reservas(void) { for (int i = 0; i < nentradas; i++) reservar(&entradas[i], activo || (capturando && !entradas[i].mouse)); }
 static void avisar_entradas(void) { int t = 0, m = 0; for (int i = 0; i < nentradas; i++) { t += entradas[i].teclado; m += entradas[i].mouse; } decir("ENTRADAS %d %d\n", t, m); }
 static void activar(int si) {
   if (activo == si) return;
@@ -629,7 +632,7 @@ int main(int n, char **arg) {
   struct sockaddr_in d = { .sin_family = AF_INET, .sin_port = htons((uint16_t)puerto), .sin_addr = { htonl(INADDR_LOOPBACK) } }; // solo desde el propio celular
   for (int i = 0; i < 20 && atado; i++) { atado = bind(escucha, (struct sockaddr *)&d, sizeof d); if (atado) usleep(150000); } // el anterior puede estar cerrándose
   if (atado || listen(escucha, 4)) { CONTAR("El servicio ya estaba en marcha y no se pudo reemplazar. Reinicia el celular y vuelve a activar.\n"); return 1; }
-  if (abrir_canal(dir)) { CONTAR("No se pudo arrancar el control táctil. En Xiaomi, Redmi y POCO activa también «Depuración USB (ajustes de seguridad)» en Opciones de desarrollador.\n"); return 1; }
+  if (abrir_canal(dir)) { CONTAR("No se pudo arrancar el control táctil. En Xiaomi, Redmi y POCO activa también Depuración USB (ajustes de seguridad) en Opciones de desarrollador.\n"); return 1; }
   snprintf(ruta, sizeof ruta, "%s/pid", dir);
   if ((f = fopen(ruta, "w"))) { fprintf(f, "%d\n", (int)getpid()); fclose(f); }
   CONTAR("Mobilador USB activado. Ya puedes abrir la app en el celular.\n");

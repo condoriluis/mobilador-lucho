@@ -55,7 +55,7 @@ const deLaMira = (r) => r.toques.filter((t) => t.id === 120 || t.id === 121);
 /** Lo que gira la cámara: la suma de los arrastres, sin contar los saltos de un dedo al siguiente. */
 const giro = (m) => m.reduce((n, t, i) => n + (t.a === '~' ? t.x - m[i - 1].x : 0), 0);
 prueba('la mira sigue al mouse', () => {
-  const l = ['ACTIVO 1', ...MIRA]; for (let i = 0; i < 20; i++) l.push('R 8 2', 'D 6');
+  const l = ['ACTIVO 1', ...MIRA]; for (let i = 0; i < 20; i++) l.push('R 8 2', 'D 6'); l.push('D 20');
   const r = correr(l), m = deLaMira(r);
   assert.ok(r.avisos.includes('MIRA 1'));
   assert.equal(m[0].a, 'v'); assert.ok(Math.abs(m[0].x - 1536) < 10 && Math.abs(m[0].y - 432) < 10);
@@ -140,6 +140,7 @@ prueba('la captura de una tecla no la deja pasar al juego', () => {
   const r = correr(['ACTIVO 1', 'CAPTURA', `K ${F} 1`, `K ${F} 0`, `K ${F} 1`, `K ${F} 0`]);
   assert.ok(r.avisos.includes(`TECLA ${F}`)); assert.equal(r.toques.length, 2);
 });
+prueba('al esperar una tecla vale Esc y no el clic izquierdo', () => { const r = correr(['CAPTURA', `K ${CLIC} 1`, `K ${CLIC} 0`, 'K 1 1', 'K 1 0']); assert.deepEqual(r.avisos.filter((x) => x.startsWith('TECLA')), ['TECLA 1']); });
 prueba('más de diez dedos a la vez no rompen nada', () => {
   const l = ['PERFIL 14']; for (let i = 0; i < 14; i++) l.push(`T 0.${10 + i} 0.5 ${2 + i}`); l.push('ACTIVO 1');
   for (let i = 0; i < 14; i++) l.push(`K ${2 + i} 1`); for (let i = 0; i < 14; i++) l.push(`K ${2 + i} 0`);

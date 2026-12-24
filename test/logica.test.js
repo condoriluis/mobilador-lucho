@@ -134,3 +134,19 @@ test('activación del celular: se entiende lo que contesta el guion', () => {
   const apps = leerApps('package:dev.luchodev.mobilador\npackage:com.otra.dev.luchodev.mobilador.falsa\npackage:com.k2er.app\n');
   assert.deepEqual(apps.map((a) => [a.id, a.propia, a.paquete]), [['k2er', false, 'com.k2er.app'], ['mobilador', true, 'dev.luchodev.mobilador']]);
 });
+
+test('FPS bajos: se distinguen de una imagen quieta y se explica quién frena', () => {
+  const { fpsBajos, explicarFps } = require('../electron/scrcpy'); const { leerFreno } = require('../electron/adb');
+  assert.equal(fpsBajos([30, 31, 29, 30, 30, 28, 31, 30], 60), true);
+  assert.equal(fpsBajos([58, 60, 59, 30, 60, 60, 59, 60], 60), false);
+  assert.equal(fpsBajos([1, 0, 10, 10, 10, 2, 10, 10], 60), false, 'imagen quieta');
+  assert.equal(fpsBajos([30, 30, 30, 30, 30, 30, 30, 30], 30), false, 'se pidieron 30');
+  assert.equal(fpsBajos([30, 30], 60), false);
+  assert.deepEqual(leerFreno('1\nThermal Status: 0\n'), { ahorro: true, calor: 0 });
+  assert.deepEqual(leerFreno('0\r\nThermal Status: 3\r\n'), { ahorro: false, calor: 3 });
+  assert.deepEqual(leerFreno('null\n'), { ahorro: false, calor: 0 });
+  assert.match(explicarFps({ ahorro: true, calor: 3 }), /ahorro de batería/); assert.match(explicarFps({ calor: 2 }), /caliente/);
+  assert.match(explicarFps({ calor: 0, saltados: 20 }), /la PC no llega/); assert.match(explicarFps({ calor: 0, saltados: 0, pantallaOff: true }), /dentro del propio juego.*pantalla/);
+  const { sanear, MODOS } = require('../electron/ajustes');
+  assert.equal(sanear({ fps: '45' }).fps, '60'); for (const m of Object.values(MODOS)) assert.ok(Number(m.fps) >= 60);
+});

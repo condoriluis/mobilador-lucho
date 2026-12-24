@@ -17,8 +17,10 @@ import android.graphics.RectF;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -58,6 +60,9 @@ public class Servicio extends Service implements Enlace.Oyente {
     private int indice, ancho = 1, alto = 1;
     private interface AlCapturar { void tecla(int codigo); }
     private AlCapturar esperando;
+    private String esperandoQue = "", aviso = ""; // qué dato espera su tecla, y por qué se rechazó la última
+    private TextView pista;                       // una línea en la barra del editor: qué hacer ahora
+    private Perfil.Control nuevo;                 // recién puesto y todavía sin tecla
     private DisplayManager.DisplayListener oyentePantalla;
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -171,8 +176,16 @@ public class Servicio extends Service implements Enlace.Oyente {
     }
     @Override public void alTecla(int codigo) {
         AlCapturar a = esperando;
-        esperando = null;
-        if (a != null && codigo > 0) a.tecla(codigo);
+        if (a == null || codigo <= 0) return;
+        String uso = "Tecla de la mira".equals(esperandoQue) ? "" : Datos.usoMaestra(this, codigo);
+        if (!uso.isEmpty()) { // nunca llegaría al juego: se dice, y se sigue esperando otra
+            aviso = Teclas.nombre(codigo) + " ya es un atajo. Pulsa otra";
+            if (enlace.conectado) enlace.enviar("CAPTURA");
+            pintarPanel();
+            return;
+        }
+        soltarCaptura();
+        a.tecla(codigo);
         if (borrador != null) { pintarPanel(); mapa.invalidate(); }
     }
 
@@ -205,13 +218,37 @@ public class Servicio extends Service implements Enlace.Oyente {
         capa.addView(cursor, new FrameLayout.LayoutParams(1, 1));
         lugarCapa = lugar(ancho, alto, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
 
-        editor = new FrameLayout(this);
+        // Si el servicio no está activado, la tecla la dice Android; para eso el editor tiene que poder recibirla.
+        editor = new FrameLayout(this) {
+            @Override public boolean dispatchKeyEvent(KeyEvent e) {
+                int codigo = esperando == null ? 0 : Teclas.de(e);
+                if (codigo == 0) return super.dispatchKeyEvent(e);
+                if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) alTecla(codigo);
+                return true;
+            }
+            @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+                int codigo = esperando == null ? 0 : Teclas.de(e);
+                if (codigo == 0) return super.dispatchGenericMotionEvent(e);
+                alTecla(codigo);
+                return true;
+            }
+        };
+        editor.setFocusableInTouchMode(true);
         editor.setBackgroundColor(0x55000000);
         mapa = new VistaTeclas(this);
         mapa.editable = true;
         mapa.oyente = new VistaTeclas.Oyente() {
-            @Override public void alElegir() { soltarCaptura(); pintarPanel(); }
-            @Override public void alMover() {}
+            @Override public void alElegir() { soltarCaptura(); quitarNuevo(); pintarPanel(); }
+            @Override public void alTocar(boolean conMouse) {
+                Perfil.Control k = elegido();
+                if (k == null || !conTecla(k) || mapa.punto != 0) return;
+                // Con el mouse, un clic sobre el botón que espera es justo la tecla: el clic izquierdo.
+                if (conMouse && mapa.esperando) { alTecla(Teclas.CLIC); return; }
+                pedirTecla("Tecla", c -> { k.tecla = c; if (nuevo == k) nuevo = null; });
+            }
+            @Override public void alDoble(float x, float y) { anadir(Perfil.TOQUE, x, y); }
+            @Override public void alQuitar() { Perfil.Control k = elegido(); if (k != null) quitarControl(k); }
+            @Override public void alSoltar() { Perfil.Control k = elegido(); if (k != null && conTecla(k) && k.tecla == 0) alTocar(false); }
         };
         editor.addView(mapa, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ponerBarra();
@@ -233,7 +270,8 @@ public class Servicio extends Service implements Enlace.Oyente {
         boton.activo = activo; boton.invalidate();
         boolean verBoton = !editando;
         if (verBoton != puestoBoton) { if (verBoton) poner(boton, lugarBoton); else quitar(boton); puestoBoton = verBoton; }
-        boolean verCapa = activo && !editando; // aunque las teclas estén ocultas, el cursor se ve
+        // Una capa a pantalla completa le cuesta trabajo a la gráfica del celular: solo está si hay algo que dibujar.
+        boolean verCapa = activo && !editando && (Datos.verTeclas(this) || !enlace.mira);
         teclas.perfil = perfil; teclas.anchoReal = ancho; teclas.altoReal = alto; teclas.mira = enlace.mira; teclas.teclaMira = Datos.teclaMira(this);
         teclas.setVisibility(Datos.verTeclas(this) ? View.VISIBLE : View.GONE);
         teclas.setAlpha(Datos.opacidad(this) / 100f);
@@ -260,9 +298,10 @@ public class Servicio extends Service implements Enlace.Oyente {
         int p = Ui.dp(this, 10);
         menu.setPadding(p, p, p, p);
         menu.setBackground(Ui.caja(0xF21A1D20, Ui.dp(this, 12), Ui.LINEA));
-        String estado = enlace.anticuado ? "La app se actualizó.\nActiva el servicio otra vez." : !enlace.conectado ? "Servicio sin activar.\nActívalo desde la app."
+        String estado = enlace.anticuado ? "Activa otra vez" : !enlace.conectado ? "Sin activar"
                 : "Teclado: " + (enlace.teclados > 0 ? "conectado" : "no hay") + "\nMouse: " + (enlace.mouses > 0 ? "conectado" : "no hay");
-        TextView t = Ui.texto(this, perfil.nombre + "\n" + estado, 13, Ui.SUAVE);
+        String freno = freno();
+        TextView t = Ui.texto(this, perfil.nombre + "\n" + estado + (freno.isEmpty() ? "" : "\n" + freno), 13, freno.isEmpty() ? Ui.SUAVE : Ui.ALERTA);
         menu.addView(t);
         final boolean activo = enlace.conectado && enlace.activo;
         menu.addView(opcion(activo ? "Pausar teclas" : "Activar teclas", v -> { cerrarMenu(); activar(!activo); }), Ui.ancho(this, 8));
@@ -282,20 +321,28 @@ public class Servicio extends Service implements Enlace.Oyente {
 
     private void cerrarMenu() { if (puestoMenu) { quitar(menu); puestoMenu = false; } }
 
+    /** Lo que hace que el propio Android limite los FPS de cualquier juego, o "" si no hay nada. */
+    private String freno() {
+        PowerManager p = (PowerManager) getSystemService(POWER_SERVICE);
+        if (p.isPowerSaveMode()) return "El ahorro de batería baja los FPS";
+        if (Build.VERSION.SDK_INT >= 29 && p.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE) return "Celular caliente: bajan los FPS";
+        return "";
+    }
+
     private void activar(boolean si) {
-        if (si && !enlace.conectado) { decir("Primero activa el servicio: abre Mobilador USB y sigue el paso 2."); return; }
+        if (si && !enlace.conectado) { decir("Primero activa el servicio en la app"); return; }
         if (si && enlace.teclados == 0 && enlace.mouses == 0) decir("Aún no hay teclado ni mouse conectados al celular.");
         quiereActivo = si;
         enlace.enviar("ACTIVO " + (si ? 1 : 0));
         int m = Datos.teclaMira(this);
-        if (si) decir("Teclas activas." + (m > 0 ? " " + Teclas.nombre(m) + " cambia entre el cursor y la mira." : ""));
+        if (si) decir((freno().isEmpty() ? "" : freno() + ". ") + "Teclas activas" + (m > 0 ? ". " + Teclas.nombre(m) + ": cursor o mira" : ""));
     }
 
     // ---------- editor ----------
     private void editar() {
         if (borrador != null) return;
         cargar();
-        borrador = perfil.copia();
+        borrador = perfil.copia(); nuevo = null;
         cerrarMenu(); ponerBarra();
         enlace.enviar("ACTIVO 0"); // mientras se edita no se mapea nada
         mapa.perfil = borrador; mapa.anchoReal = ancho; mapa.altoReal = alto; mapa.elegido = -1; mapa.teclaMira = Datos.teclaMira(this);
@@ -307,6 +354,8 @@ public class Servicio extends Service implements Enlace.Oyente {
     private void cerrarEditor(boolean guardar) {
         if (borrador == null) return;
         soltarCaptura();
+        if (nuevo != null && nuevo.tecla == 0) borrador.controles.remove(nuevo);
+        nuevo = null;
         if (guardar) {
             List<Perfil> todos = Datos.perfiles(this);
             if (indice >= 0 && indice < todos.size()) { todos.set(indice, borrador); Datos.guardarPerfiles(this, todos); }
@@ -316,93 +365,124 @@ public class Servicio extends Service implements Enlace.Oyente {
         quitar(editor); puestoEditor = false;
         sincronizar();
         refrescar();
-        if (guardar) { decir("Teclas guardadas."); enlace.avisar(); }
+        if (guardar) { decir("Guardado"); enlace.avisar(); }
     }
 
     /** En horizontal caben todos los botones del editor en un renglón, y queda más sitio para el panel. */
-    private boolean unRenglon() { return ancho > alto && ancho >= Ui.dp(this, 660); }
+    private boolean unRenglon() { return ancho > alto && ancho >= Ui.dp(this, 620); }
     private void ponerBarra() {
         if (barra != null) editor.removeView(barra);
         barra = barraEditor();
         editor.addView(barra, 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
     }
 
-    private void soltarCaptura() { if (esperando != null) { esperando = null; enlace.enviar("NOCAPTURA"); } }
+    private void soltarCaptura() {
+        aviso = ""; esperandoQue = "";
+        if (mapa != null) mapa.esperando = false;
+        if (esperando == null) return;
+        esperando = null;
+        enlace.enviar("NOCAPTURA");
+        recibirTeclado(false);
+    }
+    private static boolean conTecla(Perfil.Control k) { return k.tipo == Perfil.TOQUE || k.tipo == Perfil.MACRO; }
+    private Perfil.Control elegido() { int i = mapa.elegido; return borrador != null && i >= 0 && i < borrador.controles.size() ? borrador.controles.get(i) : null; }
+    /** Espera la siguiente tecla: del servicio si está activado, y si no, de Android o de la lista. */
+    private void pedirTecla(String que, AlCapturar al) {
+        soltarCaptura();
+        esperando = al; esperandoQue = que;
+        mapa.esperando = "Tecla".equals(que);
+        if (enlace.conectado && enlace.teclados > 0) enlace.enviar("CAPTURA"); else recibirTeclado(true);
+        pintarPanel(); mapa.invalidate();
+    }
+    private void recibirTeclado(boolean si) {
+        int sin = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, antes = lugarEditor.flags;
+        lugarEditor.flags = si ? antes & ~sin : antes | sin;
+        if (lugarEditor.flags == antes || !puestoEditor) return;
+        actualizar(editor, lugarEditor);
+        if (si) editor.requestFocus();
+    }
+    private void quitarControl(Perfil.Control k) { soltarCaptura(); nuevo = null; borrador.controles.remove(k); mapa.elegido = -1; pintarPanel(); mapa.invalidate(); }
+    /** Un botón recién puesto al que no se le dio tecla no se queda estorbando. */
+    private void quitarNuevo() {
+        Perfil.Control k = nuevo;
+        nuevo = null;
+        if (k == null || k.tecla != 0 || k == elegido()) { if (k != null && k.tecla == 0) nuevo = k; return; }
+        Perfil.Control sel = elegido();
+        borrador.controles.remove(k);
+        mapa.elegido = sel == null ? -1 : borrador.controles.indexOf(sel);
+        mapa.invalidate();
+    }
 
-    private void anadir(int tipo) {
+    private void anadir(int tipo, float x, float y) {
         if (borrador.controles.size() >= Perfil.MAX_CONTROLES) return;
         if (tipo == Perfil.MIRA && borrador.tieneMira()) { decir("Este perfil ya tiene una mira."); return; }
         Perfil.Control k = new Perfil.Control();
         k.tipo = tipo;
-        // Cada control nuevo aparece un poco corrido, para que no queden uno encima del otro.
-        float corrimiento = (borrador.controles.size() % 5) * 0.04f;
-        k.x = 0.40f + corrimiento; k.y = 0.45f + corrimiento;
-        if (tipo == Perfil.PALANCA) { k.x = 0.18f; k.y = 0.68f; }
+        k.x = x; k.y = y;
         if (tipo == Perfil.MACRO) k.puntos.add(new float[] { Perfil.entre(k.x + 0.07f, 0, 1), k.y });
         borrador.controles.add(k);
         mapa.elegido = borrador.controles.size() - 1; mapa.punto = 0;
-        soltarCaptura(); pintarPanel(); mapa.invalidate();
+        soltarCaptura();
+        if (conTecla(k)) { nuevo = k; pedirTecla("Tecla", c -> { k.tecla = c; nuevo = null; }); } else { pintarPanel(); mapa.invalidate(); }
     }
 
     /**
      * La barra del editor, en dos renglones para que quepa también con el celular en vertical: arriba Cancelar y
      * Guardar, siempre a la vista (sin ellos no habría forma de salir del editor); abajo, lo que se puede añadir.
      */
-    private View barraEditor() {
-        int p = Ui.dp(this, 6);
-        LinearLayout salir = Ui.fila(this);
-        TextView cancelar = opcion("Cancelar", v -> cerrarEditor(false));
-        TextView guardar = Ui.boton(this, "Guardar", true);
-        guardar.setOnClickListener(v -> cerrarEditor(true));
-        salir.addView(cancelar, new LinearLayout.LayoutParams(Ui.dp(this, 120), ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams g = new LinearLayout.LayoutParams(Ui.dp(this, 120), ViewGroup.LayoutParams.WRAP_CONTENT);
-        g.leftMargin = p;
-        salir.addView(guardar, g);
+    private TextView chico(String texto, boolean principal, View.OnClickListener al) {
+        TextView b = Ui.boton(this, texto, principal);
+        b.setTextSize(13); b.setMinHeight(Ui.dp(this, 36));
+        b.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 10), Ui.dp(this, 4));
+        b.setOnClickListener(al);
+        return b;
+    }
 
-        LinearLayout anadir = Ui.fila(this);
-        String[] nombres = { "+ Botón", "+ Palanca", "+ Mira", "+ Macro" };
-        final int[] tipos = { Perfil.TOQUE, Perfil.PALANCA, Perfil.MIRA, Perfil.MACRO };
+    private View barraEditor() {
+        int p = Ui.dp(this, 5);
+        boolean uno = unRenglon();
+        pista = Ui.texto(this, "", 13, Ui.SUAVE);
+        pista.setGravity(Gravity.CENTER);
+        String[] nombres = { "+ Palanca", "+ Mira", "+ Macro" };
+        final int[] tipos = { Perfil.PALANCA, Perfil.MIRA, Perfil.MACRO };
+        LinearLayout fila = Ui.fila(this);
         for (int i = 0; i < nombres.length; i++) {
             final int tipo = tipos[i];
-            TextView t = opcion(nombres[i], v -> anadir(tipo));
-            t.setTextSize(13); t.setPadding(Ui.dp(this, 9), Ui.dp(this, 8), Ui.dp(this, 9), Ui.dp(this, 8));
-            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            l.leftMargin = i == 0 ? 0 : p;
-            anadir.addView(t, l);
+            fila.addView(chico(nombres[i], false, v -> { if (tipo == Perfil.PALANCA) anadir(tipo, 0.18f, 0.68f); else anadir(tipo, tipo == Perfil.MIRA ? 0.62f : 0.45f, 0.45f); }), junto(i == 0 ? 0 : p));
         }
-        // Si aun así no cupiera (letra muy grande), el renglón se desliza.
-        android.widget.HorizontalScrollView deslizable = new android.widget.HorizontalScrollView(this);
-        deslizable.setHorizontalScrollBarEnabled(false);
-        deslizable.addView(anadir);
-
-        boolean uno = unRenglon();
+        fila.addView(chico("Cancelar", false, v -> cerrarEditor(false)), junto(p * 2));
+        fila.addView(chico("Guardar", true, v -> cerrarEditor(true)), junto(p));
         LinearLayout b = uno ? Ui.fila(this) : Ui.columna(this);
-        if (!uno) b.setGravity(Gravity.CENTER_HORIZONTAL);
         b.setPadding(p, p, p, p);
-        b.setBackground(Ui.caja(0xF21A1D20, Ui.dp(this, 12), Ui.LINEA));
-        b.addView(salir, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams abajo = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        if (uno) abajo.leftMargin = Ui.dp(this, 14); else abajo.topMargin = p;
-        b.addView(deslizable, abajo);
+        b.setBackground(Ui.caja(0xE61A1D20, Ui.dp(this, 10), Ui.LINEA));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(uno ? Ui.dp(this, 170) : ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (!uno) lp.bottomMargin = p;
+        b.addView(pista, lp);
+        b.addView(fila, new LinearLayout.LayoutParams(uno ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // En vertical los botones se reparten el ancho: «Guardar» nunca puede quedar fuera, por angosta que sea la pantalla.
+        if (!uno) for (int i = 0; i < fila.getChildCount(); i++) {
+            TextView t = (TextView) fila.getChildAt(i);
+            LinearLayout.LayoutParams l = (LinearLayout.LayoutParams) t.getLayoutParams();
+            l.width = 0; l.weight = 1; l.leftMargin = i == 0 ? 0 : p;
+            t.setPadding(2, t.getPaddingTop(), 2, t.getPaddingBottom()); t.setMinWidth(0); t.setMaxLines(1);
+            t.setAutoSizeTextTypeUniformWithConfiguration(8, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
         FrameLayout marco = new FrameLayout(this);
-        int m = Ui.dp(this, 8);
-        marco.setPadding(m, Ui.dp(this, uno ? 8 : 28), m, 0); // por debajo de la barra de estado y de la cámara
-        marco.addView(b);
+        marco.setPadding(p, Ui.dp(this, uno ? 4 : 28), p, 0); // en vertical, por debajo de la barra de estado y de la cámara
+        marco.addView(b, new FrameLayout.LayoutParams(uno ? ViewGroup.LayoutParams.WRAP_CONTENT : Math.min(ancho, Ui.dp(this, 460)) - 2 * p, ViewGroup.LayoutParams.WRAP_CONTENT));
         return marco;
+    }
+    private static LinearLayout.LayoutParams junto(int izquierda) {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        l.leftMargin = izquierda;
+        return l;
     }
 
     /** Un botón que espera la siguiente tecla (o botón del mouse) y la entrega. */
     private View botonTecla(final String nombre, int codigo, final AlCapturar al) {
-        final TextView b = opcion(nombre + ": " + Teclas.nombre(codigo), null);
-        b.setOnClickListener(v -> {
-            if (esperando != null) { soltarCaptura(); pintarPanel(); return; }
-            if (!enlace.conectado) { decir("Para elegir teclas, activa primero el servicio (paso 2 de la app)."); return; }
-            if (enlace.teclados == 0 && enlace.mouses == 0) { decir("Conecta un teclado o un mouse al celular para elegir la tecla."); return; }
-            esperando = al;
-            enlace.enviar("CAPTURA");
-            b.setText("Pulsa una tecla o un botón del mouse…");
-            b.setTextColor(Ui.ACENTO);
-        });
+        boolean mia = esperando != null && esperandoQue.equals(nombre);
+        TextView b = opcion(mia ? "Pulsa una tecla…" : nombre + ": " + (codigo > 0 ? Teclas.nombre(codigo) : "sin elegir"), v -> { if (mia) { soltarCaptura(); pintarPanel(); mapa.invalidate(); } else pedirTecla(nombre, al); });
+        if (mia) b.setTextColor(Ui.ACENTO);
         return b;
     }
 
@@ -413,19 +493,19 @@ public class Servicio extends Service implements Enlace.Oyente {
         panel.removeAllViews();
         final int i = mapa.elegido;
         final Perfil.Control k = i >= 0 && i < borrador.controles.size() ? borrador.controles.get(i) : null;
+        pista.setText(!aviso.isEmpty() ? aviso : esperando != null ? "Pulsa la tecla" : "Doble toque: botón nuevo");
+        pista.setTextColor(!aviso.isEmpty() ? Ui.ALERTA : esperando != null ? Ui.ACENTO : Ui.SUAVE);
+        // Un botón normal no abre ningún panel: se quita con su ×. Palanca, mira y macro sí tienen ajustes.
+        boolean conAjustes = k != null && k.tipo != Perfil.TOQUE;
+        cajaPanel.setVisibility(conAjustes ? View.VISIBLE : View.GONE);
+        if (!conAjustes) return;
         // El panel se aparta al lado contrario del control elegido, para no taparlo.
         boolean aLaIzquierda = k != null && k.x > 0.5f;
-        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(Math.min(Ui.dp(this, 250), ancho - Ui.dp(this, 20)), ViewGroup.LayoutParams.WRAP_CONTENT, (aLaIzquierda ? Gravity.LEFT : Gravity.RIGHT) | Gravity.BOTTOM);
-        l.leftMargin = l.rightMargin = Ui.dp(this, 10); l.topMargin = Ui.dp(this, unRenglon() ? 82 : 150); l.bottomMargin = Ui.dp(this, 16);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(Math.min(Ui.dp(this, 210), ancho - Ui.dp(this, 20)), ViewGroup.LayoutParams.WRAP_CONTENT, (aLaIzquierda ? Gravity.LEFT : Gravity.RIGHT) | Gravity.BOTTOM);
+        l.leftMargin = l.rightMargin = Ui.dp(this, 10); l.topMargin = Ui.dp(this, unRenglon() ? 60 : 120); l.bottomMargin = Ui.dp(this, 16);
         cajaPanel.setLayoutParams(l);
-        if (k == null) {
-            panel.addView(Ui.titulo(this, "Editando «" + borrador.nombre + "»"));
-            panel.addView(Ui.texto(this, "Arrastra cada control hasta el botón del juego que debe tocar. Toca uno para elegir su tecla. Añade más con los botones de arriba.", 13, Ui.SUAVE), Ui.ancho(this, 6));
-            if (borrador.tieneMira()) panel.addView(botonTecla("Tecla de la mira", Datos.teclaMira(this), c -> { Datos.maestra(this, "teclaMira", c); mapa.teclaMira = c; }), Ui.ancho(this, 10));
-            return;
-        }
         panel.addView(Ui.titulo(this, k.titulo()));
-        if (k.tipo == Perfil.TOQUE || k.tipo == Perfil.MACRO) panel.addView(botonTecla("Tecla", k.tecla, c -> k.tecla = c), Ui.ancho(this, 8));
+        if (k.tipo == Perfil.MACRO) panel.addView(botonTecla("Tecla", k.tecla, c -> k.tecla = c), Ui.ancho(this, 8));
         if (k.tipo == Perfil.PALANCA) {
             panel.addView(botonTecla("Arriba", k.arriba, c -> k.arriba = c), Ui.ancho(this, 8));
             panel.addView(botonTecla("Abajo", k.abajo, c -> k.abajo = c), Ui.ancho(this, 6));
@@ -434,7 +514,6 @@ public class Servicio extends Service implements Enlace.Oyente {
             panel.addView(Ui.barra(this, "Tamaño", 3, 40, Math.round(k.radio * 100), " %", v -> { k.radio = v / 100f; mapa.invalidate(); }), Ui.ancho(this, 10));
         }
         if (k.tipo == Perfil.MIRA) {
-            panel.addView(Ui.texto(this, "Ponla sobre una zona libre de la mitad derecha: desde ahí se arrastra la cámara.", 13, Ui.SUAVE), Ui.ancho(this, 6));
             panel.addView(Ui.barra(this, "Sensibilidad horizontal", 1, 200, k.sx, "", v -> k.sx = v), Ui.ancho(this, 10));
             panel.addView(Ui.barra(this, "Sensibilidad vertical", 1, 200, k.sy, "", v -> k.sy = v), Ui.ancho(this, 4));
             panel.addView(conmutador("Invertir vertical: " + (k.invertir ? "sí" : "no"), () -> k.invertir = !k.invertir), Ui.ancho(this, 4));
@@ -454,9 +533,6 @@ public class Servicio extends Service implements Enlace.Oyente {
             }), Ui.ancho(this, 6));
             if (!k.puntos.isEmpty()) panel.addView(opcion("Quitar el último punto", v -> { k.puntos.remove(k.puntos.size() - 1); mapa.punto = 0; pintarPanel(); mapa.invalidate(); }), Ui.ancho(this, 6));
         }
-        TextView eliminar = opcion("Eliminar", v -> { soltarCaptura(); borrador.controles.remove(k); mapa.elegido = -1; pintarPanel(); mapa.invalidate(); });
-        eliminar.setTextColor(Ui.ALERTA);
-        panel.addView(eliminar, Ui.ancho(this, 12));
     }
 
     // ---------- cursor propio ----------

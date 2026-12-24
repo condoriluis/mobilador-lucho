@@ -52,7 +52,7 @@ Convierte el teclado y el mouse en toques sobre el juego, con botón flotante, t
 3. En el celular, pulsa **Iniciar el botón flotante**, abre el juego y, desde el botón, **Editar teclas** y **Activar teclas**.
 
 Con las teclas activas, el mouse mueve un cursor propio que se comporta como un dedo (clic para tocar, arrastrar para
-deslizar). Tres teclas maestras, que se cambian en la pantalla principal: **cursor / mira** (la de la izquierda del 1),
+deslizar). Tres teclas maestras, que se cambian en la pantalla principal: **cursor / mira** (Bloq Mayús),
 **activar / pausar** (F10) y **ver / ocultar** las teclas (F9). Al actualizar la app hay que activar el servicio de nuevo.
 
 El teclado y el mouse pueden ser los de la PC (con Mobilador USB en modo «App de teclas») o estar conectados al celular
@@ -81,16 +81,16 @@ Detalles que importan en Windows:
 - scrcpy se lanza a través de `cmd` oculto, igual que su lanzador oficial sin consola. Lanzarlo oculto
   directamente escondería también la ventana del juego.
 - Con mapeo propio, una capa transparente sobre el juego recoge teclado y mouse y los envía como toques por un
-  segundo servidor de scrcpy (sin video ni audio). A pantalla completa scrcpy no cambia de tamaño; en ventana,
+  segundo servidor de scrcpy (sin video ni audio). En Windows la pantalla completa es la misma ventana agrandada; en ventana,
   al girar el celular se reabre el video con la forma nueva.
 - Con mapeo propio el juego se ve como una ventana normal: la capa dibuja una barra de título (mover, achicar,
   agrandar, maximizar, pantalla completa y cerrar) encima del video de scrcpy, que va sin bordes. Al moverla o
   cambiarle el tamaño, el video se reabre en el sitio nuevo.
 - El botón «Teclas» de esa barra (o F2) abre el editor en vivo: una paleta de controles (toque, palanca, mira y
-  macro) que se arrastran al juego, los datos del control elegido y la opacidad de las teclas. Cada control
+  macro) que se arrastran al juego, y los datos del control elegido. Cada control
   acepta cualquier tecla, botón del mouse o la rueda.
 - Durante una partida con mapeo propio, por defecto: F1 muestra u oculta las teclas, F2 abre el editor en vivo
-  (otra vez F2 guarda, Esc cancela), F8 devuelve el control al juego y F10 termina. Se cambian en Atajos.
+  (doble clic pone un botón y espera su tecla; otra vez F2 guarda), F8 devuelve el control al juego y F10 termina. Se cambian en Atajos.
 
 Seguridad: la interfaz corre aislada (sin Node, con CSP), todas las órdenes se validan en `main.js` y los
 comandos se lanzan sin shell. scrcpy no se guarda en el repo: se descarga del sitio oficial con huella fija.

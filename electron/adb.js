@@ -84,6 +84,10 @@ function leerApps(salida) {
   return APPS.map((a) => ({ id: a.id, nombre: a.nombre, propia: !!a.propia, paquete: paquetes.find((p) => a.patron.test(p)) || '' })).filter((a) => a.paquete);
 }
 
+function leerFreno(salida) {
+  return { ahorro: /^\s*1\s*$/m.test(salida.split(/\r?\n/)[0]), calor: Number(/Thermal Status:\s*(\d+)/.exec(salida)?.[1] || 0) };
+}
+
 function crearAdb(ruta) {
   const correr = (args, { binario = false, espera = 8000 } = {}) => new Promise((ok, mal) => {
     execFile(ruta, args, { timeout: espera, windowsHide: true, maxBuffer: 64 * 1024 * 1024, encoding: binario ? 'buffer' : 'utf8' },
@@ -101,6 +105,8 @@ function crearAdb(ruta) {
     corriendo: async (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) return false; return (await correr(en(s, 'shell', 'pidof', paquete)).catch(() => '')).trim() !== ''; },
     cerrarApp: (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) throw new Error('App no válida'); return correr(en(s, 'shell', 'am', 'force-stop', paquete)); },
     abrir: (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) throw new Error('App no válida'); return correr(en(s, 'shell', 'monkey', '-p', paquete, '-c', 'android.intent.category.LAUNCHER', '1')); },
+    /** ¿Está el celular frenando los juegos? Ahorro de batería y estado térmico de Android (0 normal, 2 o más ya frena). */
+    freno: async (s) => leerFreno(await correr(en(s, 'shell', 'settings get global low_power; dumpsys thermalservice | grep -m1 "Thermal Status"'))),
     /** Arranca en el celular el servicio de teclas de Mobilador USB para Android. Devuelve { bien, dicho }. */
     activarMovil: (s) => new Promise((ok) => execFile(ruta, en(s, 'shell', 'sh', GUION_MOVIL), { timeout: 30000, windowsHide: true }, (e, salida, error) => ok(leerActivacion(e, salida, error)))),
     tecla: (s, codigo) => correr(en(s, 'shell', 'input', 'keyevent', String(Number(codigo)))),
@@ -113,4 +119,4 @@ function crearAdb(ruta) {
   };
 }
 
-module.exports = { crearAdb, leerDispositivos, leerBateria, leerInfo, leerTamano, leerIp, leerApps, leerActivacion, ipValida, SERIAL };
+module.exports = { crearAdb, leerDispositivos, leerBateria, leerInfo, leerTamano, leerIp, leerApps, leerActivacion, leerFreno, ipValida, SERIAL };

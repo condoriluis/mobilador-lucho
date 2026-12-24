@@ -4,7 +4,8 @@
 const ESQUEMA = {
   serial: { t: 'texto', max: 80, def: '' },
   tam: { t: 'lista', v: ['800', '1024', '1280', '1600', '1920', '0'], def: '1280' },
-  fps: { t: 'lista', v: ['30', '45', '60', '90', '120'], def: '60' },
+  // Sin 45: en una pantalla de 60 Hz obliga a saltarse cuadros de forma irregular y se ve a tirones. Quien lo tuviera pasa a 60.
+  fps: { t: 'lista', v: ['30', '60', '90', '120'], def: '60' },
   codec: { t: 'lista', v: ['h264', 'h265', 'av1'], def: 'h264' },
   bitrate: { t: 'entero', min: 2, max: 30, def: 8 },
   ajuste: { t: 'lista', v: ['letterbox', 'stretched'], def: 'letterbox' },
@@ -47,7 +48,7 @@ const ATAJOS = ['atajoTeclas', 'atajoEditar', 'atajoVolver', 'atajoTerminar'];
 const GLOBAL = /^(F([1-9]|1[0-9]|2[0-4])|Insert|Home|End|PageUp|PageDown)$/;
 
 const MODOS = {
-  frio: { tam: '1024', fps: '45', codec: 'h264', bitrate: 4, espera: '0', aespera: 50, pantallaOff: true },
+  frio: { tam: '1024', fps: '60', codec: 'h264', bitrate: 4, espera: '0', aespera: 50, pantallaOff: true },
   medio: { tam: '1280', fps: '60', codec: 'h264', bitrate: 8, espera: '0', aespera: 50, pantallaOff: true },
   rapido: { tam: '1024', fps: '90', codec: 'h264', bitrate: 8, espera: '0', aespera: 30, pantallaOff: true },
   maximo: { tam: '0', fps: '120', codec: 'h265', bitrate: 20, espera: '0', aespera: 50, pantallaOff: false },

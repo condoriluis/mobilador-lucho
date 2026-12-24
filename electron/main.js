@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const { spawn, execFile } = require('node:child_process');
 const { sanear, MODOS, modoActual, CENTRADA } = require('./ajustes');
 const { crearAdb, ipValida, SERIAL } = require('./adb');
-const { argumentos, leerFps, explicar, encajar, lineaCmd } = require('./scrcpy');
+const { argumentos, leerFps, fpsBajos, explicarFps, explicar, encajar, lineaCmd } = require('./scrcpy');
 const { abrirControl } = require('./control');
 const nativa = require('./ventana-nativa');
 const paquete = require('../package.json');
@@ -24,7 +24,7 @@ let capa = null; // ventana transparente que recoge teclado y mouse sobre el jue
 let ajustes = sanear({});
 let archivoAjustes = '';
 const fichas = new Map(); // datos de cada celular, por número de serie
-const sesion = { numero: 0, modo: 'app', mando: false, activa: false, proceso: null, control: null, ventana: null, celular: null, fps: null, serial: '', pedida: false, enfriada: false, tamano: null, caja: null, girando: false };
+const sesion = { numero: 0, modo: 'app', mando: false, activa: false, proceso: null, control: null, ventana: null, celular: null, fps: null, serial: '', pedida: false, enfriada: false, muestras: [], fpsMirado: false, saltados: 0, giro: false, tamano: null, caja: null, girando: false };
 const estado = { dispositivos: [], bateria: null, apps: [], aviso: '', adb: true, listo: fs.existsSync(binario('scrcpy')) };
 
 // ---------- ajustes ----------
@@ -78,12 +78,17 @@ async function vigilar() {
 async function cuidarSesion() {
   const t = estado.bateria?.temp;
   if (ajustes.auto && !sesion.enfriada && typeof t === 'number' && t >= ajustes.aviso && modoActual(ajustes) !== 'frio') {
+    // Solo por esta partida, y sin tocar los FPS: se baja la resolución y los datos. Lo que elegiste no cambia.
     sesion.enfriada = true;
-    ajustes = sanear(MODOS.frio, ajustes); guardarAjustes();
-    decir(`El celular llegó a ${t} °C. Se cambió a «Menos calor».`);
+    decir(`El celular llegó a ${t} °C. Por esta partida se bajó la resolución del video; los FPS siguen igual.`);
     await terminar(); await jugar(true);
     return;
   }
+  await mirarFps();
+  // scrcpy avisa cuando cambia el tamaño de la imagen (sesion.giro). Preguntárselo al celular cuesta un tirón en el
+  // juego, así que por si acaso se hace solo cada minuto.
+  if (sesion.control && !sesion.giro && vuelta % 30) { if (!colocando) colocarVivo(); return; }
+  sesion.giro = false;
   if (sesion.control) {
     const tam = await adb.tamano(sesion.serial, sesion.celular).catch(() => null);
     if (!colocando) colocarVivo(); // scrcpy cambia su ventana por su cuenta al girar: se devuelve a su sitio
@@ -94,8 +99,17 @@ async function cuidarSesion() {
   }
 }
 
+/** Si el video se queda mucho rato por debajo de lo pedido, averigua por qué (una vez por partida) y lo dice. */
+async function mirarFps() {
+  if (sesion.fps !== null) sesion.muestras = [...sesion.muestras, sesion.fps].slice(-10);
+  if (sesion.fpsMirado || !fpsBajos(sesion.muestras, Number(ajustes.fps))) return;
+  sesion.fpsMirado = true;
+  const r = await adb.freno(sesion.serial).catch(() => null);
+  if (r && sesion.activa) decir(explicarFps({ ...r, saltados: sesion.saltados, pantallaOff: ajustes.pantallaOff }));
+}
+
 // ---------- partida ----------
-const PERMISO_TOQUES = 'Tu celular no deja simular toques. En Opciones de desarrollador activa «Depuración USB (ajustes de seguridad)» y reinicia el celular.';
+const PERMISO_TOQUES = 'Tu celular no deja simular toques. En Opciones de desarrollador activa Depuración USB (ajustes de seguridad) y reinicia el celular.';
 function sello() {
   const d = new Date(); const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
@@ -130,6 +144,25 @@ function cajaDelJuego(tam) {
 /** Lugar de la capa: la caja del video más la barra de título encima (a pantalla completa no hay barra). */
 const lugarDeCapa = (c) => (c.completa ? limites(c) : { x: c.x, y: c.y - MARCO, width: c.width, height: c.height + MARCO });
 const limites = (c) => ({ x: c.x, y: c.y, width: c.width, height: c.height });
+/**
+ * Dónde va la ventana de scrcpy. A pantalla completa no se usa el modo pantalla completa de scrcpy: con la capa
+ * transparente encima, Windows cambia de forma de dibujar y los FPS pueden caer a la mitad. En su lugar es la misma
+ * ventana sin bordes, agrandada; la capa pinta de negro lo que sobra. Nunca cubre el monitor exacto, porque eso ya
+ * bastaría para que Windows la tratara como pantalla completa.
+ */
+function lugarDeVideo(c) {
+  if (!c.completa) return limites(c);
+  const v = encajar({ width: c.width, height: c.height }, sesion.tamano.ancho, sesion.tamano.alto);
+  if (v.width >= c.width && v.height >= c.height) v.height = c.height - 1;
+  return { x: Math.round(c.x + (c.width - v.width) / 2), y: Math.round(c.y + (c.height - v.height) / 2), width: v.width, height: v.height };
+}
+const ventanaMovil = () => nativa.disponible() && (ajustes.ventanaViva || !!sesion.caja?.completa);
+/** A pantalla completa el video va por encima de la barra de tareas mientras se juega; si no, es una ventana normal. */
+function nivelDeVideo() {
+  if (!sesion.ventana || enPausa) return;
+  if (sesion.caja?.completa) nativa.encima(sesion.ventana); else nativa.subir(sesion.ventana);
+  if (capa && !capa.isDestroyed()) capa.moveTop();
+}
 
 function lanzarScrcpy(args, opciones) {
   const programa = binario('scrcpy');
@@ -146,7 +179,9 @@ function matar(proceso) {
 function abrirVideo() {
   const d = sesion.celular, propio = !!sesion.control;
   const caja = sesion.caja;
-  const rect = propio ? { ...aPixeles(limites(caja)), completa: caja.completa } : null;
+  // Sin las funciones de Windows no se podría colocar la ventana: entonces sí, la pantalla completa de scrcpy.
+  const suya = !!caja?.completa && !nativa.disponible();
+  const rect = propio ? { ...aPixeles(suya ? limites(caja) : lugarDeVideo(caja)), completa: suya } : null;
   const nombre = ajustes.grabar ? `partida-${sello()}.mkv` : '';
   const entorno = { ...process.env, ADB: adb.ruta };
   // Con mapeo propio la ventana de scrcpy no debe quedarse con el teclado: lo recibe la capa de Mobilador USB.
@@ -154,11 +189,11 @@ function abrirVideo() {
   // Al grabar se trabaja dentro de la carpeta de videos para pasar solo el nombre del archivo.
   sesion.ventana = null;
   // El modo de control es el que había al pulsar Jugar, aunque se cambie en el panel mientras conecta.
-  const proceso = lanzarScrcpy(argumentos({ ...ajustes, control: sesion.modo, mando: sesion.mando }, { serial: d.serial, sdk: d.sdk, grabarEn: nombre, rect, titulo: propio ? TITULO_JUEGO : 'Mobilador USB' }), { cwd: nombre ? carpetaDe('videos') : carpeta, env: entorno });
+  const proceso = lanzarScrcpy(argumentos({ ...ajustes, ...(sesion.enfriada ? { tam: MODOS.frio.tam, bitrate: Math.min(MODOS.frio.bitrate, ajustes.bitrate) } : {}), control: sesion.modo, mando: sesion.mando }, { serial: d.serial, sdk: d.sdk, grabarEn: nombre, rect, titulo: propio ? TITULO_JUEGO : 'Mobilador USB' }), { cwd: nombre ? carpetaDe('videos') : carpeta, env: entorno });
   let salida = '';
   const leer = (trozo) => {
     salida = (salida + trozo).slice(-6000);
-    for (const linea of String(trozo).split(/\r?\n/)) { const f = leerFps(linea); if (f !== null) sesion.fps = f; }
+    for (const linea of String(trozo).split(/\r?\n/)) { const f = leerFps(linea); if (f !== null) { sesion.fps = f; sesion.saltados = Number(/\+(\d+) frames skipped/.exec(linea)?.[1] || 0); } if (/Texture.*: \d+x\d+/.test(linea)) sesion.giro = true; }
     // scrcpy lo dice en cuanto falla el primer clic o tecla: se avisa sin esperar al final de la partida.
     if (/INJECT_EVENTS|Injecting input events/i.test(String(trozo)) && estado.aviso !== PERMISO_TOQUES) decir(PERMISO_TOQUES);
   };
@@ -173,22 +208,22 @@ function abrirVideo() {
   proceso.on('exit', fin);
   sesion.proceso = proceso;
   // Con un respiro: si se acaba de cerrar otro video, su ventana aún podría existir un instante.
-  if (propio && !caja.completa) setTimeout(() => buscarVentana(proceso), 400);
+  if (propio) setTimeout(() => buscarVentana(proceso), 400);
 }
 
 /** Espera a que aparezca la ventana de scrcpy y se queda con ella para poder moverla al instante. */
 function buscarVentana(proceso, intento = 0) {
-  if (sesion.proceso !== proceso || !ajustes.ventanaViva || !nativa.disponible() || intento > 100) return;
+  if (sesion.proceso !== proceso || !ventanaMovil() || intento > 100) return;
   const v = nativa.buscar(TITULO_JUEGO);
   if (!v) return void setTimeout(() => buscarVentana(proceso, intento + 1), 150);
   sesion.ventana = v;
-  if (sesion.caja && !sesion.caja.completa) nativa.colocar(v, aPixeles(limites(sesion.caja)));
+  if (sesion.caja) { nativa.colocar(v, aPixeles(lugarDeVideo(sesion.caja))); nivelDeVideo(); }
 }
 /** Coloca la ventana de scrcpy en la caja actual sin reabrir el video. false si no se puede (se reabrirá). */
 function colocarVivo() {
   const c = sesion.caja;
-  if (!sesion.ventana || !ajustes.ventanaViva || !c || c.completa) return false;
-  if (nativa.colocar(sesion.ventana, aPixeles(limites(c)))) return true;
+  if (!sesion.ventana || !ventanaMovil() || !c) return false;
+  if (nativa.colocar(sesion.ventana, aPixeles(lugarDeVideo(c)))) return true;
   sesion.ventana = null;
   if (sesion.proceso) setTimeout(() => { if (sesion.proceso && !sesion.ventana) buscarVentana(sesion.proceso); }, 400); // se perdió: se busca de nuevo
   return false;
@@ -220,24 +255,46 @@ function ponerAtajo(tecla) {
   atajoPuesto = '';
   if (!tecla) return;
   if (globalShortcut.register(tecla, volverAlJuego)) atajoPuesto = tecla;
-  else decir(`Otro programa ya usa la tecla ${tecla}. Para volver al juego, pulsa «Volver al juego» sobre la ventana del juego o elige otra tecla en Atajos.`);
+  else decir(`Otro programa ya usa la tecla ${tecla}. Para volver al juego haz clic en su ventana, o elige otra tecla en Atajos.`);
 }
 let enPausa = false;
-/** La capa en pausa deja pasar los clics, para no estorbar a otras ventanas. */
+/** Mientras se apunta con el mouse capturado, Esc solo puede llegar al juego como atajo del sistema (ver web/juego.js). */
+let escPuesta = false;
+function escDelJuego(si) {
+  if (si === escPuesta) return;
+  if (!si) { globalShortcut.unregister('Escape'); escPuesta = false; return; }
+  escPuesta = globalShortcut.register('Escape', () => { if (capa && !capa.isDestroyed() && capa.isFocused()) capa.webContents.send('juego', { tecla: 'Escape' }); });
+}
+/**
+ * Al pasar a otro programa, la capa del juego (barra, teclas, avisos) desaparece entera: nada de Mobilador USB queda
+ * encima de Chrome o de lo que se use. El video sigue siendo una ventana normal, que se tapa como cualquier otra.
+ * Se vuelve al hacer clic en ella, con el atajo o con el botón del panel.
+ */
 function pausa(si) {
-  if (!capa || capa.isDestroyed()) return;
-  // En pausa los clics atraviesan la capa, pero esta sigue viendo por dónde pasa el mouse para poder ofrecer «Volver».
-  capa.setIgnoreMouseEvents(si, { forward: true });
+  if (!capa || capa.isDestroyed() || enPausa === si) return;
   enPausa = si;
+  if (si) escDelJuego(false);
   if (si && sesion.control) sesion.control.soltarTodo();
   capa.webContents.send('juego', { pausa: si });
+  capa.setAlwaysOnTop(!si, 'screen-saver');
+  if (si) { if (sesion.caja?.completa) nativa.bajar(sesion.ventana); capa.hide(); esperarRegreso(); }
+}
+/** Mientras la capa está escondida se mira si el usuario volvió a la ventana del video. */
+let relojRegreso = null;
+function esperarRegreso() {
+  clearTimeout(relojRegreso);
+  relojRegreso = setTimeout(() => {
+    if (!enPausa || !capa || capa.isDestroyed()) return;
+    if (nativa.estaDelante(nativa.buscar(TITULO_JUEGO))) volverAlJuego(); else esperarRegreso();
+  }, 150);
 }
 function volverAlJuego() {
   if (!capa || capa.isDestroyed()) return;
-  capa.setIgnoreMouseEvents(false);
+  nativa.subir(nativa.buscar(TITULO_JUEGO)); // primero el video, y la capa sobre él
   capa.show(); capa.moveTop(); capa.focus();
-  // Si Windows no le da el teclado, al menos vuelve a recibir clics: un clic sobre el juego termina de activarla.
+  if (!capa.isFocused()) nativa.activar(capa.getNativeWindowHandle());
   pausa(false);
+  if (sesion.caja?.completa) nivelDeVideo();
 }
 
 function abrirCapa() {
@@ -246,12 +303,13 @@ function abrirCapa() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
   const esta = capa;
   esta.setAlwaysOnTop(true, 'screen-saver');
+  enPausa = false;
   proteger(esta);
   esta.loadFile(web('juego.html'));
-  esta.webContents.once('did-finish-load', () => { avisarCapa(); pausa(!esta.isFocused()); });
+  esta.webContents.once('did-finish-load', () => { avisarCapa(); if (!esta.isFocused()) volverAlJuego(); });
   esta.on('blur', () => pausa(true));
   esta.on('focus', () => pausa(false));
-  esta.on('closed', () => { if (capa === esta) { capa = null; if (sesion.activa) terminar(); } });
+  esta.on('closed', () => { escDelJuego(false); if (capa === esta) { capa = null; if (sesion.activa) terminar(); } });
   // Al soltar la ventana tras arrastrarla por su barra, el video se abre de nuevo en el sitio nuevo.
   let reloj = null;
   const movida = () => {
@@ -294,14 +352,14 @@ async function jugar(silencio = false) {
         if (sesion.activa) terminar().then(() => decir('Se perdió la conexión que envía los toques al celular. Revisa el cable y vuelve a pulsar Jugar.'));
       });
     }
-    Object.assign(sesion, { activa: true, fps: null, serial: d.serial });
+    Object.assign(sesion, { activa: true, fps: null, serial: d.serial, muestras: [], fpsMirado: false, saltados: 0, giro: true });
     abrirVideo();
     if (sesion.control) {
       abrirCapa();
       // Si una app de teclas sigue abierta en el celular, las dos mapearían a la vez: se avisa.
       buscarApps().then((apps) => {
         const abiertas = apps.filter((a) => a.abierta).map((a) => a.nombre);
-        if (abiertas.length && sesion.activa && sesion.control) decir(`Dos mapeos a la vez: ${abiertas.join(' y ')} está abierta en el celular y también mapea. Ciérrala en «Teclas y mouse», o cambia a «App de teclas».`);
+        if (abiertas.length && sesion.activa && sesion.control) decir(`Dos mapeos a la vez: ${abiertas.join(' y ')} está abierta en el celular y también mapea. Ciérrala en Teclas y mouse, o cambia a App de teclas.`);
       }).catch(() => {});
     }
   } catch (e) {
@@ -325,7 +383,8 @@ async function recolocar() {
     const c = sesion.caja, igual = c.x === antes.x && c.y === antes.y && c.width === antes.width && c.height === antes.height && c.completa === antes.completa;
     capa.setBounds(lugarDeCapa(c));
     // Si se puede, la ventana de scrcpy se mueve y cambia de tamaño al instante; si no, se reabre el video ahí.
-    const vivo = !igual && c.completa === antes.completa && colocarVivo();
+    const vivo = !igual && colocarVivo();
+    if (vivo && c.completa !== antes.completa) nivelDeVideo();
     if (!igual && !vivo) {
       await cerrarVideo();
       // Si mientras tanto la partida terminó o empezó otra, esta colocación ya no pinta nada.
@@ -344,7 +403,7 @@ async function recolocar() {
 /** El celular giró: a pantalla completa basta con avisar a la capa; en ventana, esta cambia de forma. */
 async function girar(tam) {
   sesion.tamano = tam;
-  if (sesion.caja.completa) return avisarCapa();
+  if (sesion.caja.completa) { colocarVivo(); return avisarCapa(); }
   await recolocar();
 }
 
@@ -410,8 +469,6 @@ const ORDENES = {
     }
     return foto();
   },
-  // La capa del juego ajusta la transparencia de sus teclas desde el editor en vivo.
-  opacidadTeclas: (dato) => { ajustes = sanear({ opacidad: Number(dato) }, ajustes); guardarAjustes(); avisarCapa(); avisar(); },
   // Botones de la barra de título del juego.
   ventanaJuego: (dato) => {
     const paso = { menos: -10, mas: 10 }[dato];
@@ -441,8 +498,7 @@ const ORDENES = {
   jugar: async () => { await jugar(); return foto(); },
   terminar: async () => { await terminar(); return foto(); },
   volver: () => { volverAlJuego(); },
-  // En pausa, la capa pide recibir clics solo mientras el mouse está sobre su barra o sobre «Volver al juego».
-  capaClic: (dato) => { if (capa && !capa.isDestroyed() && enPausa) capa.setIgnoreMouseEvents(dato !== true, { forward: true }); },
+  escGlobal: (dato) => { escDelJuego(dato === true && !!capa && !capa.isDestroyed() && capa.isFocused() && !enPausa); },
   tecla: async (dato) => { const d = elegido(); if (d && TECLAS[dato]) await adb.tecla(d.serial, TECLAS[dato]); },
   captura: async () => {
     const d = elegido(); if (!d) throw new Error('No hay celular conectado.');
@@ -519,7 +575,7 @@ else {
     cargarAjustes();
     ipcMain.handle('orden', async (evento, orden, dato) => {
       const desdeCapa = esDe(evento, capa);
-      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego', 'opacidadTeclas', 'volver', 'capaClic'].includes(orden))) return { error: 'No permitido.' };
+      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego', 'escGlobal'].includes(orden))) return { error: 'No permitido.' };
       if (!Object.hasOwn(ORDENES, orden)) return { error: 'Orden desconocida.' };
       try { return { dato: await ORDENES[orden](dato) }; } catch (e) { return { error: e.message || 'Algo falló.' }; }
     });
