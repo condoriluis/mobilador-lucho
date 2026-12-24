@@ -213,7 +213,7 @@ public class Principal extends Activity implements Enlace.Oyente {
     private void tarjetaMaestras() {
         LinearLayout t = Ui.tarjeta(this);
         t.addView(Ui.titulo(this, "Atajos y cursor"));
-        t.addView(filaTecla("Cambiar entre cursor y mira", null, null, Datos.teclaMira(this), v -> pedirTecla("Cursor o mira", true, c -> { Datos.maestra(this, "teclaMira", c); recargar(); })), Ui.ancho(this, 8));
+        t.addView(filaTecla("Cursor o mira", "Toca o mantén", null, Datos.teclaMira(this), v -> pedirTecla("Tecla maestra", true, c -> { Datos.maestra(this, "teclaMira", c); recargar(); })), Ui.ancho(this, 8));
         t.addView(filaTecla("Activar o pausar", null, null, Datos.teclaMapeo(this), v -> pedirTecla("Activar o pausar", true, c -> { Datos.maestra(this, "teclaMapeo", c); recargar(); })), Ui.ancho(this, 6));
         t.addView(filaTecla("Ver u ocultar teclas", null, null, Datos.teclaVer(this), v -> pedirTecla("Ver u ocultar teclas", true, c -> { Datos.maestra(this, "teclaVer", c); recargar(); })), Ui.ancho(this, 6));
         t.addView(Ui.barra(this, "Velocidad del cursor", 10, 200, Datos.velocidadCursor(this), "", v -> { Datos.velocidadCursor(this, v); avisarServicio(); }), Ui.ancho(this, 12));

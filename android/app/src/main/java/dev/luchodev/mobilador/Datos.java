@@ -57,7 +57,7 @@ final class Datos {
     static int teclaMapeo(Context c) { return p(c).getInt("teclaMapeo", Teclas.F10); }
     static int teclaVer(Context c) { return p(c).getInt("teclaVer", Teclas.F9); }
     /** Para qué se usa esa tecla como maestra, o "" si está libre. */
-    static String usoMaestra(Context c, int tecla) { return tecla <= 0 ? "" : tecla == teclaMira(c) ? "Cursor o mira" : tecla == teclaMapeo(c) ? "Activar o pausar" : tecla == teclaVer(c) ? "Ver u ocultar" : ""; }
+    static String usoMaestra(Context c, int tecla) { return tecla <= 0 ? "" : tecla == teclaMira(c) ? "Tecla maestra" : tecla == teclaMapeo(c) ? "Activar o pausar" : tecla == teclaVer(c) ? "Ver u ocultar" : ""; }
 
     /** Asigna una maestra. Si otra ya usaba esa tecla, se queda sin ella: una tecla no puede hacer dos cosas. */
     static void maestra(Context c, String cual, int tecla) {

@@ -110,10 +110,12 @@ function teclas() {
   // Con mapeo propio, una app de teclas abierta en el celular mapearía a la vez.
   const abiertas = E.apps.filter((x) => x.abierta);
   const choque = abiertas.length ? `<section class="tarjeta filas">${abiertas.map((x) => `<div class="fila"><div class="texto"><div class="nombre alerta">${esc(x.nombre)} está abierta en el celular</div><div class="ayuda">Ciérrala: dos mapeos a la vez se estorban.</div></div><button type="button" class="boton" data-cerrar-app="${x.id}">Cerrarla en el celular</button></div>`).join('')}</section>` : '';
-  return cabeza + choque + editor() + riesgo();
+  return cabeza + choque + tarjeta([maestra()]) + editor() + riesgo();
 }
 const riesgo = () => '<p class="ayuda nota">Algunos juegos, como Free Fire, pueden suspender cuentas por usar teclado y mouse.</p>';
 
+// Un toque alterna; mantenerla cambia solo mientras está pulsada (ver web/juego.js).
+const maestra = () => fila('Cursor o mira', 'Toca para cambiar, mantén para un momento', capturar('cursor', 'Tecla maestra'));
 // Botón que espera la siguiente tecla que pulses: sirve para los atajos y para la tecla del cursor.
 function capturar(campo, titulo) {
   const valor = campo === 'cursor' ? perfil().cursor : A()[campo];
@@ -181,7 +183,7 @@ function atajos() {
   const a = A();
   return `<section class="tarjeta filas">
     <div class="fila"><div class="texto"><div class="nombre">Mapeo propio</div></div></div>
-    ${fila('Activar o soltar la mira', '', capturar('cursor', 'Tecla'))}
+    ${maestra()}
     ${fila('Mostrar u ocultar las teclas', choque(a.atajoTeclas), capturar('atajoTeclas', 'Tecla'))}
     ${fila('Editar las teclas sobre el juego', choque(a.atajoEditar), capturar('atajoEditar', 'Tecla'))}
     ${fila('Volver al juego', `Desde cualquier ventana. ${choque(a.atajoVolver)}`, capturar('atajoVolver', 'Tecla'))}
@@ -271,8 +273,8 @@ document.addEventListener('click', (e) => {
   else if (d.escucha) { escucha = escucha === d.escucha ? '' : d.escucha; nota = ''; pintar(); }
   else if (d.anadir) { if (d.anadir === 'mira' && editorTeclas.mira() >= 0) { editorTeclas.sel = editorTeclas.mira(); editorTeclas.pintar(); } else editorTeclas.anadir(d.anadir, 50, 50, true); }
   else if ('fondo' in d) pedir('fondo').then((img) => { if (img) { fondo = img; pintar(); } });
-  else if ('atajosBase' in d) cambiarPerfiles((p) => { p[A().perfil].cursor = 'AltLeft'; }).then(() => guardar({ atajoTeclas: 'F1', atajoEditar: 'F2', atajoVolver: 'F8', atajoTerminar: 'F10', modScrcpy: 'lalt,lsuper' }));
-  else if ('perfilNuevo' in d) { editorTeclas.sel = -1; cambiarPerfiles((p) => p.push({ nombre: `Perfil ${p.length + 1}`, cursor: 'AltLeft', teclas: [] }) - 1); }
+  else if ('atajosBase' in d) guardar({ teclaMaestra: 'AltLeft', atajoTeclas: 'F1', atajoEditar: 'F2', atajoVolver: 'F8', atajoTerminar: 'F10', modScrcpy: 'lalt,lsuper' });
+  else if ('perfilNuevo' in d) { editorTeclas.sel = -1; cambiarPerfiles((p) => p.push({ nombre: `Perfil ${p.length + 1}`, cursor: perfil().cursor, teclas: [] }) - 1); }
   else if ('perfilCopia' in d) cambiarPerfiles((p) => p.push({ ...structuredClone(p[A().perfil]), nombre: `${p[A().perfil].nombre} copia`.slice(0, 40) }) - 1);
   else if ('perfilQuita' in d) { editorTeclas.sel = -1; cambiarPerfiles((p) => { p.splice(A().perfil, 1); return 0; }); }
 });
@@ -295,10 +297,18 @@ document.addEventListener('keydown', (e) => {
   const atajosDeJuego = ['atajoTeclas', 'atajoEditar', 'atajoVolver', 'atajoTerminar'];
   const usada = campo === 'cursor' ? atajosDeJuego.some((otro) => A()[otro] === e.code) : campo.startsWith('atajo') && perfil().cursor === e.code;
   if (usada) { nota = 'Esa tecla ya se usa en otro atajo.'; notaBuena = false; return pintar(); }
-  if (campo === 'cursor') return cambiarPerfiles((p) => { p[A().perfil].cursor = e.code; });
+  if (campo === 'cursor') return guardar({ teclaMaestra: e.code });
   if (campo === 'atajoVolver' && !TECLA_GLOBAL.test(e.code)) { nota = 'Para volver al juego usa F1 a F24, Insert, Inicio, Fin, Re Pág o Av Pág.'; notaBuena = false; return pintar(); }
   if (atajosDeJuego.some((otro) => otro !== campo && A()[otro] === e.code)) { nota = 'Esa tecla ya se usa en otro atajo.'; notaBuena = false; return pintar(); }
   guardar({ [campo]: e.code });
+}, true);
+
+// La tecla maestra también puede ser un botón del mouse (menos el izquierdo, que es el que toca).
+document.addEventListener('mousedown', (e) => {
+  if (escucha !== 'cursor' || e.button === 0) return;
+  e.preventDefault();
+  escucha = '';
+  guardar({ teclaMaestra: `Mouse${e.button}` });
 }, true);
 
 // El estado llega cada pocos segundos: solo se redibuja si cambió, para no pisar un clic a medias.

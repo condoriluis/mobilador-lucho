@@ -33,8 +33,8 @@ function encajar() {
 function soltarTodo() {
   for (const b of new Set(porTecla.values())) soltarBoton(b);
   for (const p of palancas) soltarPalanca(p);
-  recentrando = 0; soltarMira(); pendX = 0; pendY = 0;
-  if (cursorAbajo) { cursorAbajo = false; tocar(ARRIBA, DEDO_CURSOR, 50, 50); }
+  recentrando = 0; soltarMira(); pendX = 0; pendY = 0; maestraDesde = 0; quiereMira = false;
+  if (cursorAbajo) { cursorAbajo = false; document.body.classList.remove('tocando'); tocar(ARRIBA, DEDO_CURSOR, 50, 50); }
   pulsadas.clear();
 }
 
@@ -50,7 +50,7 @@ function montar(dato) {
   flotante.hidden = !!altoMarco || editando;
   encajar();
   if (editando) return; // el giro del celular no interrumpe la edición
-  soltarTodo();
+  soltarTodo(); quiereMira = apuntando; // cambiar un ajuste no saca de la mira
   perfil = dato.perfil;
   // Con el celular en vertical no hay juego que controlar: ni teclas dibujadas ni mapeo, solo el clic como dedo.
   vertical = !!tamano && tamano.alto > tamano.ancho;
@@ -304,16 +304,47 @@ function escGlobal(si) { if (escPedida !== si) { escPedida = si; window.api.pedi
 /** Captura el mouse para apuntar. Si el sistema pide antes un clic, se captura con el siguiente. */
 function activarMira() {
   miraPendiente = false;
-  const fallo = () => { miraPendiente = true; decir('Haz un clic sobre el juego para activar la mira.', 4000); };
+  const fallo = () => {
+    cambiando = 0;
+    if (!quiereMira) return;
+    // Recién soltado, el sistema puede negarse un momento: se insiste antes de pedir ayuda.
+    if (intentosMira++ < 15) { setTimeout(aplicarMira, 60); return; }
+    intentosMira = 0; quiereMira = false; miraPendiente = true; decir('Haz clic en el juego para activar la mira', 4000);
+  };
   // Se pide el movimiento crudo del mouse (sin la aceleración de Windows); si el sistema no lo da, el normal.
   let pedido;
-  try { pedido = document.body.requestPointerLock({ unadjustedMovement: true }); } catch { pedido = null; }
+  try { pedido = document.body.requestPointerLock(sinCrudo ? undefined : { unadjustedMovement: true }); } catch { pedido = null; }
   if (!pedido || !pedido.catch) return;
   pedido.catch((e) => {
-    if (e && e.name !== 'NotSupportedError') return fallo();
+    if (sinCrudo || !e || e.name !== 'NotSupportedError') return fallo();
+    sinCrudo = true; // no se vuelve a pedir
     const otro = document.body.requestPointerLock();
     if (otro && otro.catch) otro.catch(fallo);
   });
+}
+/**
+ * Tecla maestra: cambia entre cursor y mira al instante, al pulsarla. Si se mantiene, el cambio dura solo mientras está
+ * pulsada: sirve para tocar algo del juego sin dejar de apuntar.
+ */
+const MAESTRA_MS = 300;
+let maestraDesde = 0;
+function maestra(abajo) {
+  const larga = !abajo && maestraDesde && performance.now() - maestraDesde > MAESTRA_MS;
+  maestraDesde = abajo ? performance.now() : 0;
+  if (!mira || (!abajo && !larga)) return;
+  quiereMira = !quiereMira; intentosMira = 0;
+  aplicarMira();
+}
+/**
+ * El sistema tarda un instante en capturar o soltar el mouse. Se guarda lo último que se pidió y, cuando termina cada
+ * cambio, se comprueba: por rápido que se pulse la tecla, siempre se acaba en el modo pedido.
+ */
+let sinCrudo = false, quiereMira = false, cambiando = 0, intentosMira = 0;
+function aplicarMira() {
+  if (cambiando || quiereMira === apuntando) return;
+  const este = cambiando = performance.now();
+  setTimeout(() => { if (cambiando === este) { cambiando = 0; aplicarMira(); } }, 600); // por si el sistema no contesta
+  if (quiereMira) activarMira(); else document.exitPointerLock();
 }
 /** Un pulso breve, para lo que no se mantiene pulsado (la rueda del mouse). */
 function pulso(codigo) {
@@ -340,7 +371,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === atajos.teclas) return document.body.classList.toggle('ocultas');
   if (e.code === atajos.editar) return editar();
   if (e.code === 'F11') return window.api.pedir('ventanaJuego', 'completa');
-  if (e.code === perfil.cursor && mira) { if (apuntando) document.exitPointerLock(); else activarMira(); return; }
+  if (e.code === perfil.cursor && mira) return maestra(true);
   pulsadas.add(e.code);
   boton(e.code, true);
   moverPalancas();
@@ -348,6 +379,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   if (editando) return;
   e.preventDefault();
+  if (perfil && e.code === perfil.cursor) maestra(false);
   pulsadas.delete(e.code);
   boton(e.code, false);
   moverPalancas();
@@ -355,18 +387,24 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('mousedown', (e) => {
   if (editando || enPausa || !perfil || e.target.closest('#marco, #flotante')) return;
   e.preventDefault();
-  if (miraPendiente) return activarMira();
+  if (`Mouse${e.button}` === perfil.cursor && mira) return maestra(true);
+  if (miraPendiente) { miraPendiente = false; quiereMira = true; return aplicarMira(); }
   // Con la mira activa, todos los botones son los que tengas asignados. Con el cursor libre, el clic izquierdo
   // toca donde apuntas (para los menús) y los demás botones siguen haciendo lo asignado.
   if (apuntando || e.button !== 0) { boton(`Mouse${e.button}`, true); return; }
-  const [x, y] = enVideo(e); cursorAbajo = true; tocar(ABAJO, DEDO_CURSOR, x, y);
+  const [x, y] = enVideo(e); cursorAbajo = true; document.body.classList.add('tocando'); tocar(ABAJO, DEDO_CURSOR, x, y);
 });
-window.addEventListener('wheel', (e) => { if (!editando && perfil && e.deltaY) pulso(e.deltaY < 0 ? 'WheelUp' : 'WheelDown'); }, { passive: true });
+window.addEventListener('wheel', (e) => {
+  if (editando || !perfil || enPausa || !e.deltaY) return;
+  const codigo = e.deltaY < 0 ? 'WheelUp' : 'WheelDown';
+  if (codigo === perfil.cursor && mira) { maestra(true); maestraDesde = 0; } else pulso(codigo);
+}, { passive: true });
 window.addEventListener('auxclick', (e) => { if (!editando) e.preventDefault(); }); // los laterales no navegan
 window.addEventListener('mouseup', (e) => {
   if (editando) return;
+  if (perfil && `Mouse${e.button}` === perfil.cursor && mira) return maestra(false);
   if (apuntando || e.button !== 0) { boton(`Mouse${e.button}`, false); return; }
-  if (cursorAbajo && e.button === 0) { const [x, y] = enVideo(e); cursorAbajo = false; tocar(ARRIBA, DEDO_CURSOR, x, y); }
+  if (cursorAbajo && e.button === 0) { const [x, y] = enVideo(e); cursorAbajo = false; document.body.classList.remove('tocando'); tocar(ARRIBA, DEDO_CURSOR, x, y); }
 });
 // Solo se usa `mousemove`: trae todo lo que se movió el mouse, sumado en cada cuadro. `pointerrawupdate` llega antes, pero no
 // siempre llega con el mouse capturado, y mezclar los dos hacía que la mira respondiera a ratos.
@@ -378,11 +416,14 @@ window.addEventListener('mousemove', (e) => {
 window.addEventListener('contextmenu', (e) => { if (!editando) e.preventDefault(); });
 document.addEventListener('pointerlockchange', () => {
   apuntando = document.pointerLockElement === document.body;
-  document.body.style.cursor = apuntando ? 'none' : 'default';
+  if (!cambiando) quiereMira = apuntando; // lo soltó el sistema (Esc, otra ventana): se respeta
+  cambiando = 0; intentosMira = 0;
+  if (apuntando !== quiereMira) setTimeout(aplicarMira, 0);
+  document.body.classList.toggle('apuntando', apuntando);
   // Cada vez que el mouse queda capturado se recuerda cómo recuperarlo.
   if (apuntando) {
     // Si se activó con el clic izquierdo aún pulsado, ese dedo se levanta: ya no es un toque directo.
-    if (cursorAbajo) { cursorAbajo = false; tocar(ARRIBA, DEDO_CURSOR, 50, 50); }
+    if (cursorAbajo) { cursorAbajo = false; document.body.classList.remove('tocando'); tocar(ARRIBA, DEDO_CURSOR, 50, 50); }
     escGlobal(porTecla.has('Escape'));
     if (perfil) decir(`${nombreTecla(perfil.cursor)} muestra el cursor`, 2500); pendX = 0; pendY = 0; empezarMira(); if (!relojCuadro) relojCuadro = requestAnimationFrame(cuadroMira); return;
   }

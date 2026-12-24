@@ -32,7 +32,7 @@
 #include <arpa/inet.h>
 #include <linux/input.h>
 
-#define VERSION "2"             // súbela si cambian las órdenes: la app pide activar de nuevo un servicio viejo
+#define VERSION "3"             // súbela si cambian las órdenes: la app pide activar de nuevo un servicio viejo
 #ifndef APP_PROCESS
 #define APP_PROCESS "/system/bin/app_process"
 #endif
@@ -55,6 +55,7 @@
 
 enum { TOQUE = 1, PALANCA, MIRA, MACRO };
 enum { T_PALANCA = 1, T_MACRO, T_MIRA, T_PULSO, T_ENVIO, T_REPOSO, T_PUNTERO };
+#define MAESTRA_MS 300
 #define DEDO_CURSOR 1         // los de los controles empiezan en 40
 
 typedef struct {
@@ -357,7 +358,13 @@ static void tecla(int codigo, int valor, int del_mouse) {
   // Teclas maestras. Las de activar y mostrar las atiende la app, y valen también con el mapeo en pausa.
   if (codigo == tecla_mapeo || codigo == tecla_ver) { if (valor == 1) decir("PEDIDO %s\n", codigo == tecla_mapeo ? "MAPEO" : "VER"); return; }
   if (!activo) return;
-  if (codigo == tecla_mira) { if (valor == 1 && !esta(codigo)) poner_mira(!apuntando); pon(codigo, valor); return; }
+  if (codigo == tecla_mira) { // un toque cambia entre cursor y mira; mantenida, cambia solo mientras está pulsada
+    static int64_t desde;
+    if (valor == 1 && !esta(codigo)) { desde = ahora(); poner_mira(!apuntando); }
+    else if (valor == 0 && esta(codigo) && ahora() - desde > MAESTRA_MS) poner_mira(!apuntando);
+    pon(codigo, valor);
+    return;
+  }
   if (del_mouse && !apuntando) { if (codigo == BTN_LEFT) clic_cursor(valor); return; } // con el cursor, el clic es un dedo
   if (valor == esta(codigo)) return;
   pon(codigo, valor);

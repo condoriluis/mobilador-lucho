@@ -129,6 +129,12 @@ function sanear(crudo, base) {
   if (new Set(ATAJOS.map((k) => a[k])).size < ATAJOS.length) for (const k of ATAJOS) a[k] = base && base[k] && new Set(ATAJOS.map((x) => base[x])).size === ATAJOS.length ? base[k] : ESQUEMA[k].def;
   a.perfiles = sanearPerfiles('perfiles' in c ? c.perfiles : a.perfiles);
   if (a.perfil >= a.perfiles.length) a.perfil = 0;
+  // La tecla maestra (cursor o mira) es una sola para todo. Se puede cambiar aquí o desde el editor de cualquier perfil.
+  const vale = (t) => typeof t === 'string' && TECLA.test(t) && t !== 'Mouse0' && t !== 'F11' && !ATAJOS.some((k) => a[k] === t);
+  const antes = base && base.teclaMaestra;
+  const cambiada = antes && 'perfiles' in c ? a.perfiles.map((p) => p.cursor).find((t) => t !== antes && vale(t)) : '';
+  a.teclaMaestra = [c.teclaMaestra, cambiada, antes, a.perfiles[a.perfil].cursor, 'AltLeft', 'CapsLock'].find(vale);
+  for (const p of a.perfiles) p.cursor = a.teclaMaestra;
   return a;
 }
 

@@ -150,3 +150,13 @@ test('FPS bajos: se distinguen de una imagen quieta y se explica quién frena', 
   const { sanear, MODOS } = require('../electron/ajustes');
   assert.equal(sanear({ fps: '45' }).fps, '60'); for (const m of Object.values(MODOS)) assert.ok(Number(m.fps) >= 60);
 });
+
+test('la tecla maestra es una sola para todos los perfiles', () => {
+  const { sanear } = require('../electron/ajustes');
+  let a = sanear({ perfiles: [{ nombre: 'A', cursor: 'KeyQ', teclas: [] }, { nombre: 'B', cursor: 'KeyZ', teclas: [] }], perfil: 1 });
+  assert.equal(a.teclaMaestra, 'KeyZ', 'al actualizar se conserva la del perfil en uso'); assert.ok(a.perfiles.every((p) => p.cursor === 'KeyZ'));
+  a = sanear({ teclaMaestra: 'Mouse3' }, a); assert.ok(a.perfiles.every((p) => p.cursor === 'Mouse3'));
+  const perfiles = structuredClone(a.perfiles); perfiles[0].cursor = 'CapsLock'; a = sanear({ perfiles }, a); assert.equal(a.teclaMaestra, 'CapsLock', 'cambiada desde el editor');
+  for (const mala of ['Mouse0', 'F11', a.atajoEditar, '', 7]) assert.equal(sanear({ teclaMaestra: mala }, a).teclaMaestra, 'CapsLock');
+  assert.equal(sanear({ perfil: 0 }, a).teclaMaestra, 'CapsLock'); assert.equal(sanear(JSON.parse(JSON.stringify(a))).teclaMaestra, 'CapsLock'); assert.equal(sanear({}).teclaMaestra, 'AltLeft');
+});

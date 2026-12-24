@@ -107,6 +107,11 @@ prueba('teclas maestras: las del mapeo valen en pausa y ninguna llega al juego',
   assert.deepEqual(r.avisos.filter((a) => a.startsWith('PEDIDO')), ['PEDIDO MAPEO', 'PEDIDO VER', 'PEDIDO MAPEO']); assert.equal(r.toques.length, 0);
   const q = correr([`MAESTRAS ${CLIC + 3} 0 0`, 'ACTIVO 1', `K ${CLIC + 3} 1`, `K ${CLIC + 3} 0`]); assert.ok(q.avisos.includes('MIRA 1'), 'un botón del mouse también sirve');
 });
+prueba('la maestra: un toque cambia; mantenida, vuelve al soltar', () => {
+  const m = (l) => correr(['ACTIVO 1', ...l]).avisos.filter((x) => x.startsWith('MIRA')).join(' ');
+  assert.equal(m([`K ${ALT} 1`, 'D 100', `K ${ALT} 0`, 'D 5']), 'MIRA 1 MIRA 0'); // el último es el cierre
+  assert.equal(m([...MIRA, `K ${ALT} 1`, 'D 400', `K ${ALT} 0`, 'D 5']), 'MIRA 1 MIRA 0 MIRA 1 MIRA 0');
+});
 prueba('sin mira en el perfil, la maestra apaga el cursor y el clic pasa a ser tecla', () => {
   const r = correr(['PERFIL 1', `T 0.25 0.5 ${CLIC}`, 'ACTIVO 1', ...MIRA, 'R 50 0', `K ${CLIC} 1`, `K ${CLIC} 0`]); assert.equal(r.texto, 'v40@600,540 ^40@600,540');
 });

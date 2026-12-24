@@ -129,7 +129,7 @@ class EditorTeclas {
     let cuerpo = '';
     if (k.tipo === 'toque') cuerpo = captar('tecla', 'Tecla') + raton;
     if (k.tipo === 'palanca') cuerpo = captar('arriba', 'Arriba') + captar('abajo', 'Abajo') + captar('izquierda', 'Izquierda') + captar('derecha', 'Derecha') + rango('radio', 'Recorrido', 3, 30, 1, ' %');
-    if (k.tipo === 'mira') cuerpo = '' + captar('cursor', 'Activar o soltar la mira') + rango('sx', 'Sensibilidad horizontal', 1, 200, 1, ' %') + rango('sy', 'Sensibilidad vertical', 1, 200, 1, ' %')
+    if (k.tipo === 'mira') cuerpo = '' + captar('cursor', 'Tecla maestra') + rango('sx', 'Sensibilidad horizontal', 1, 200, 1, ' %') + rango('sy', 'Sensibilidad vertical', 1, 200, 1, ' %')
       + `<div class="fila suelta"><div class="nombre">Invertir arriba y abajo</div><button type="button" class="sw" role="switch" aria-checked="${k.invertir === true}" aria-label="Invertir arriba y abajo" data-e="invertir"><span></span></button></div>`;
     if (k.tipo === 'macro') {
       cuerpo = `${captar('tecla', 'Tecla')}${raton}
@@ -140,7 +140,7 @@ class EditorTeclas {
 `;
     }
     const compartida = otra ? `<p class="alerta">Comparte tecla con ${escaparHtml(otra.nombre)}.</p>` : '';
-    const deMira = mias.includes(p.cursor) && p.teclas.some((t) => t.tipo === 'mira') ? '<p class="alerta">Es la misma tecla que activa la mira: en el juego hará eso.</p>' : '';
+    const deMira = mias.includes(p.cursor) && p.teclas.some((t) => t.tipo === 'mira') ? '<p class="alerta">Es la tecla maestra: en el juego cambiará entre cursor y mira.</p>' : '';
     return `<div class="editor">${this.aviso ? `<p class="alerta">${escaparHtml(this.aviso)}</p>` : ''}${cuerpo}${deMira}${compartida}
     <label for="nombre-tecla">Nombre</label><input id="nombre-tecla" type="text" maxlength="40" value="${escaparHtml(k.nombre)}" data-c="nombre">
     <button type="button" class="boton" data-e="quitar">Eliminar</button></div>`;

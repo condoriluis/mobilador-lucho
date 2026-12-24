@@ -177,7 +177,7 @@ public class Servicio extends Service implements Enlace.Oyente {
     @Override public void alTecla(int codigo) {
         AlCapturar a = esperando;
         if (a == null || codigo <= 0) return;
-        String uso = "Tecla de la mira".equals(esperandoQue) ? "" : Datos.usoMaestra(this, codigo);
+        String uso = "Tecla maestra".equals(esperandoQue) ? "" : Datos.usoMaestra(this, codigo);
         if (!uso.isEmpty()) { // nunca llegaría al juego: se dice, y se sigue esperando otra
             aviso = Teclas.nombre(codigo) + " ya es un atajo. Pulsa otra";
             if (enlace.conectado) enlace.enviar("CAPTURA");
@@ -517,7 +517,7 @@ public class Servicio extends Service implements Enlace.Oyente {
             panel.addView(Ui.barra(this, "Sensibilidad horizontal", 1, 200, k.sx, "", v -> k.sx = v), Ui.ancho(this, 10));
             panel.addView(Ui.barra(this, "Sensibilidad vertical", 1, 200, k.sy, "", v -> k.sy = v), Ui.ancho(this, 4));
             panel.addView(conmutador("Invertir vertical: " + (k.invertir ? "sí" : "no"), () -> k.invertir = !k.invertir), Ui.ancho(this, 4));
-            panel.addView(botonTecla("Tecla de la mira", Datos.teclaMira(this), c -> { Datos.maestra(this, "teclaMira", c); mapa.teclaMira = c; }), Ui.ancho(this, 6));
+            panel.addView(botonTecla("Tecla maestra", Datos.teclaMira(this), c -> { Datos.maestra(this, "teclaMira", c); mapa.teclaMira = c; }), Ui.ancho(this, 6));
         }
         if (k.tipo == Perfil.MACRO) {
             panel.addView(conmutador(k.secuencia ? "Toca: uno tras otro" : "Toca: todo a la vez", () -> k.secuencia = !k.secuencia), Ui.ancho(this, 6));

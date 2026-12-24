@@ -57,3 +57,7 @@ body:not(.conMarco) #lateral { top: 80px; max-height: calc(100% - 92px); }
 .editando #video .ficha { background: rgba(17, 19, 21, .6); }
 .editando #video .ficha.palanca { background: rgba(17, 19, 21, .3); }
 .editando #video .ficha[aria-pressed=true] { background: rgba(141, 181, 172, .75); }
+/* El cursor es un dedo: lo dibuja el sistema, así que se mueve sin ningún retraso. */
+body:not(.editando) { cursor: url(dedo.svg) 16 16, default; }
+body.tocando:not(.editando) { cursor: url(dedo-toca.svg) 16 16, default; }
+body.apuntando { cursor: none; }
