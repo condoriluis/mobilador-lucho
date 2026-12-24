@@ -47,13 +47,32 @@ final class Datos {
     static void elegir(Context c, int i) { p(c).edit().putInt("elegido", i).apply(); }
     static Perfil perfil(Context c) { return perfiles(c).get(elegido(c)); }
 
-    /** Opacidad de las teclas sobre el juego, de 20 a 80 %. Android no deja pasar toques bajo una capa más opaca. */
-    static int opacidad(Context c) { return Math.max(20, Math.min(80, p(c).getInt("opacidad", 60))); }
+    /** Opacidad de las teclas sobre el juego, de 20 a 100 %. */
+    static int opacidad(Context c) { return Math.max(20, Math.min(100, p(c).getInt("opacidad", 75))); }
     static void opacidad(Context c, int v) { p(c).edit().putInt("opacidad", v).apply(); }
     static boolean verTeclas(Context c) { return p(c).getBoolean("verTeclas", true); }
     static void verTeclas(Context c, boolean v) { p(c).edit().putBoolean("verTeclas", v).apply(); }
     static int teclaMira(Context c) { return p(c).getInt("teclaMira", Teclas.ACENTO_GRAVE); }
-    static void teclaMira(Context c, int v) { p(c).edit().putInt("teclaMira", v).apply(); }
+    // Las otras dos teclas maestras. 0: sin asignar.
+    static int teclaMapeo(Context c) { return p(c).getInt("teclaMapeo", Teclas.F10); }
+    static int teclaVer(Context c) { return p(c).getInt("teclaVer", Teclas.F9); }
+    /** Asigna una maestra. Si otra ya usaba esa tecla, se queda sin ella: una tecla no puede hacer dos cosas. */
+    static void maestra(Context c, String cual, int tecla) {
+        SharedPreferences.Editor e = p(c).edit();
+        if (tecla > 0) {
+            if (teclaMira(c) == tecla) e.putInt("teclaMira", 0);
+            if (teclaMapeo(c) == tecla) e.putInt("teclaMapeo", 0);
+            if (teclaVer(c) == tecla) e.putInt("teclaVer", 0);
+        }
+        e.putInt(cual, tecla).apply();
+    }
+    static int velocidadCursor(Context c) { return Math.max(10, Math.min(200, p(c).getInt("velocidadCursor", 50))); }
+    static void velocidadCursor(Context c, int v) { p(c).edit().putInt("velocidadCursor", v).apply(); }
+    static int tamanoCursor(Context c) { return Math.max(16, Math.min(56, p(c).getInt("tamanoCursor", 28))); }
+    static void tamanoCursor(Context c, int v) { p(c).edit().putInt("tamanoCursor", v).apply(); }
+
+    /** Lo que el servicio necesita saber de los ajustes. */
+    static String ordenes(Context c) { return "MAESTRAS " + teclaMira(c) + " " + teclaMapeo(c) + " " + teclaVer(c) + "\nVELOCIDAD " + velocidadCursor(c) + "\n"; }
 
     /** La llave con la que el servicio reconoce a esta app. Se crea una vez y no sale del celular. */
     static synchronized String llave(Context c) {

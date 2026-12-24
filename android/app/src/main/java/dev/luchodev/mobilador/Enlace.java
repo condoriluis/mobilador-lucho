@@ -22,6 +22,8 @@ import java.util.concurrent.Executors;
  */
 final class Enlace {
     static final int PUERTO = 27631;
+    /** Versión del servicio que entiende esta app; debe coincidir con VERSION en android/nativo/mobilador.c. */
+    private static final String SERVICIO = "HOLA 2";
 
     interface Oyente {
         /** Cambió algo: conexión, aparatos, mapeo o mira. */
@@ -30,6 +32,10 @@ final class Enlace {
         void alConectar();
         /** Llegó la tecla que se estaba esperando. */
         void alTecla(int codigo);
+        /** Se pulsó una tecla maestra de las que atiende la app: «MAPEO» o «VER». */
+        default void alPedido(String cual) {}
+        /** Se movió el cursor propio (de 0 a 1). Estado: 0 oculto, 1 a la vista, 2 pulsando. */
+        default void alCursor(float x, float y, int estado) {}
     }
 
     private static Enlace unico;
@@ -46,6 +52,9 @@ final class Enlace {
 
     // Estado, siempre leído en el hilo de la interfaz.
     boolean conectado, activo, mira;
+    /** Está en marcha el servicio de una versión anterior de la app: hay que activarlo otra vez. */
+    volatile boolean anticuado;
+    float cursorX = 0.5f, cursorY = 0.5f; int cursorEstado;
     int teclados, mouses;
 
     private Enlace(Context c) { contexto = c; }
@@ -99,13 +108,20 @@ final class Enlace {
                 o.write(("LLAVE " + Datos.llave(contexto) + "\n").getBytes("UTF-8")); o.flush();
                 BufferedReader lector = new BufferedReader(new InputStreamReader(s.getInputStream(), "UTF-8"));
                 String linea = lector.readLine();
-                if (linea != null && linea.startsWith("HOLA") && hacefalta(yo)) {
+                final boolean viejo = linea != null && linea.startsWith("HOLA") && !linea.trim().equals(SERVICIO);
+                if (viejo != anticuado) { anticuado = viejo; interfaz.post(() -> { if (soy(yo)) avisar(); }); }
+                if (linea != null && linea.trim().equals(SERVICIO) && hacefalta(yo)) {
                     s.setSoTimeout(0);
                     enchufe = s; salida = o;
                     interfaz.post(() -> { if (!soy(yo)) return; conectado = true; activo = false; mira = false; for (Oyente y : oyentes) y.alConectar(); avisar(); });
-                    while ((linea = lector.readLine()) != null) { final String l = linea; interfaz.post(() -> { if (soy(yo)) leer(l); }); }
+                    while ((linea = lector.readLine()) != null) {
+                        if (linea.startsWith("PUNTERO ")) { moverCursor(yo, linea); continue; }
+                        final String l = linea; interfaz.post(() -> { if (soy(yo)) leer(l); });
+                    }
                 }
-            } catch (Exception e) { /* el servicio no está activado, o se cerró: se reintenta */ }
+            } catch (Exception e) { // el servicio no está activado, o se cerró: se reintenta
+                if (anticuado) { anticuado = false; interfaz.post(() -> { if (soy(yo)) avisar(); }); }
+            }
             try { s.close(); } catch (Exception e) { /* nada */ }
             if (enchufe == s) { enchufe = null; salida = null; }
             interfaz.post(() -> { if (soy(yo) && conectado) { conectado = false; activo = false; mira = false; teclados = 0; mouses = 0; avisar(); } });
@@ -113,7 +129,22 @@ final class Enlace {
         }
     }
 
-    private void avisar() { for (Oyente y : oyentes) y.alCambiar(); }
+    // El cursor llega muchas veces por segundo: si la interfaz aún no dibujó el anterior, se queda solo con el último.
+    private final java.util.concurrent.atomic.AtomicReference<String> ultimoCursor = new java.util.concurrent.atomic.AtomicReference<>();
+    private void moverCursor(Thread yo, String linea) {
+        if (ultimoCursor.getAndSet(linea) != null) return;
+        interfaz.postAtFrontOfQueue(() -> {
+            String l = ultimoCursor.getAndSet(null);
+            if (l == null || !soy(yo)) return;
+            String[] t = l.split(" ");
+            if (t.length < 4) return;
+            cursorX = numero(t[1]) / 10000f; cursorY = numero(t[2]) / 10000f; cursorEstado = numero(t[3]);
+            for (Oyente y : oyentes) y.alCursor(cursorX, cursorY, cursorEstado);
+        });
+    }
+
+    /** Para que las demás pantallas de la app se enteren de un cambio en lo guardado. */
+    void avisar() { for (Oyente y : oyentes) y.alCambiar(); }
 
     private static int numero(String s) { try { return Integer.parseInt(s.trim()); } catch (Exception e) { return 0; } }
 
@@ -124,6 +155,7 @@ final class Enlace {
             case "ENTRADAS": if (t.length >= 3) { teclados = numero(t[1]); mouses = numero(t[2]); avisar(); } break;
             case "ACTIVO": activo = numero(t[1]) != 0; if (!activo) mira = false; avisar(); break;
             case "MIRA": mira = numero(t[1]) != 0; avisar(); break;
+            case "PEDIDO": for (Oyente y : oyentes) y.alPedido(t[1]); break;
             case "TECLA": { int codigo = numero(t[1]); for (Oyente y : oyentes) y.alTecla(codigo); break; }
             default: break;
         }

@@ -51,6 +51,10 @@ Convierte el teclado y el mouse en toques sobre el juego, con botón flotante, t
    inalámbrica y, en la app, pulsa **Activar sin PC**.
 3. En el celular, pulsa **Iniciar el botón flotante**, abre el juego y, desde el botón, **Editar teclas** y **Activar teclas**.
 
+Con las teclas activas, el mouse mueve un cursor propio que se comporta como un dedo (clic para tocar, arrastrar para
+deslizar). Tres teclas maestras, que se cambian en la pantalla principal: **cursor / mira** (la de la izquierda del 1),
+**activar / pausar** (F10) y **ver / ocultar** las teclas (F9). Al actualizar la app hay que activar el servicio de nuevo.
+
 El teclado y el mouse pueden ser los de la PC (con Mobilador USB en modo «App de teclas») o estar conectados al celular
 por cable OTG o Bluetooth.
 

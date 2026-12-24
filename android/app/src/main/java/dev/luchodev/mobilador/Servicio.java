@@ -37,15 +37,19 @@ import java.util.List;
  * También le cuenta al servicio de teclas qué perfil usar, el tamaño de la pantalla y cuándo mapear.
  */
 public class Servicio extends Service implements Enlace.Oyente {
-    static final String CERRAR = "dev.luchodev.mobilador.CERRAR", RECARGAR = "dev.luchodev.mobilador.RECARGAR";
+    static final String CERRAR = "dev.luchodev.mobilador.CERRAR", RECARGAR = "dev.luchodev.mobilador.RECARGAR", EDITAR = "dev.luchodev.mobilador.EDITAR";
+    /** Android 12 o superior no deja pasar toques bajo una capa ajena más opaca que 80 %. Se deja un margen. */
+    private static final float OPACIDAD_CAPA = 0.78f;
     static volatile boolean enMarcha;
 
     private WindowManager ventanas;
     private Enlace enlace;
     private Flotante boton;
     private LinearLayout menu;
-    private VistaTeclas capa, mapa;
-    private FrameLayout editor;
+    private VistaTeclas teclas, mapa;
+    private Cursor cursor;
+    private FrameLayout capa, editor;
+    private View barra;
     private LinearLayout panel;
     private ScrollView cajaPanel;
     private WindowManager.LayoutParams lugarBoton, lugarMenu, lugarCapa, lugarEditor;
@@ -85,6 +89,7 @@ public class Servicio extends Service implements Enlace.Oyente {
         String accion = i == null ? null : i.getAction();
         if (CERRAR.equals(accion)) { stopSelf(); return START_NOT_STICKY; }
         if (RECARGAR.equals(accion) && borrador == null) { cargar(); sincronizar(); refrescar(); }
+        if (EDITAR.equals(accion)) editar();
         return START_STICKY;
     }
 
@@ -147,17 +152,23 @@ public class Servicio extends Service implements Enlace.Oyente {
         cerrarMenu();
         if (puestoBoton) actualizar(boton, lugarBoton);
         if (puestaCapa) actualizar(capa, lugarCapa);
-        if (puestoEditor) { actualizar(editor, lugarEditor); mapa.anchoReal = ancho; mapa.altoReal = alto; pintarPanel(); mapa.invalidate(); }
+        if (puestoEditor) { ponerBarra(); actualizar(editor, lugarEditor); mapa.anchoReal = ancho; mapa.altoReal = alto; pintarPanel(); mapa.invalidate(); }
         refrescar();
     }
 
     /** Le cuenta al servicio de teclas todo lo que necesita. Se repite cada vez que se conecta. */
     private void sincronizar() {
-        enlace.enviar("PANTALLA " + ancho + " " + alto + "\nCURSOR " + Datos.teclaMira(this) + "\n" + perfil.ordenes() + "ACTIVO " + (quiereActivo && borrador == null ? 1 : 0));
+        enlace.enviar("PANTALLA " + ancho + " " + alto + "\n" + Datos.ordenes(this) + perfil.ordenes() + "ACTIVO " + (quiereActivo && borrador == null ? 1 : 0));
     }
 
     @Override public void alConectar() { esperando = null; sincronizar(); }
     @Override public void alCambiar() { if (!enlace.conectado) esperando = null; refrescar(); if (borrador != null && esperando == null) pintarPanel(); }
+    @Override public void alCursor(float x, float y, int estado) { cursor.mover(x, y, estado); }
+    @Override public void alPedido(String cual) {
+        if (borrador != null) return; // mientras se edita no se activa nada
+        if ("MAPEO".equals(cual)) activar(!enlace.activo);
+        else if ("VER".equals(cual)) { Datos.verTeclas(this, !Datos.verTeclas(this)); refrescar(); }
+    }
     @Override public void alTecla(int codigo) {
         AlCapturar a = esperando;
         esperando = null;
@@ -171,6 +182,8 @@ public class Servicio extends Service implements Enlace.Oyente {
                 banderas | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
         l.gravity = Gravity.TOP | Gravity.LEFT;
         if (Build.VERSION.SDK_INT >= 28) l.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        // La pantalla entera, sin descontar las barras de Android: si no, las teclas se dibujarían corridas.
+        if (Build.VERSION.SDK_INT >= 30) { l.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; l.setFitInsetsTypes(0); }
         return l;
     }
     private void poner(View v, WindowManager.LayoutParams l) { try { ventanas.addView(v, l); } catch (Exception e) { /* sin permiso de superposición */ } }
@@ -183,8 +196,13 @@ public class Servicio extends Service implements Enlace.Oyente {
         lugarBoton = lugar(t, t, 0);
         lugarBoton.x = ancho - t - Ui.dp(this, 10); lugarBoton.y = Math.round(alto * 0.22f);
 
-        // Las teclas a la vista mientras se juega: no reciben toques, y con la opacidad que Android permite atravesar.
-        capa = new VistaTeclas(this);
+        // Las teclas y el cursor propio, mientras se juega: no reciben toques. Van en una sola ventana porque Android suma
+        // la opacidad de todas las que haya encima del punto que se toca.
+        capa = new FrameLayout(this);
+        teclas = new VistaTeclas(this);
+        cursor = new Cursor(this);
+        capa.addView(teclas, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        capa.addView(cursor, new FrameLayout.LayoutParams(1, 1));
         lugarCapa = lugar(ancho, alto, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
 
         editor = new FrameLayout(this);
@@ -196,7 +214,7 @@ public class Servicio extends Service implements Enlace.Oyente {
             @Override public void alMover() {}
         };
         editor.addView(mapa, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        editor.addView(barraEditor(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        ponerBarra();
         panel = Ui.columna(this);
         int p = Ui.dp(this, 12);
         panel.setPadding(p, p, p, p);
@@ -215,12 +233,15 @@ public class Servicio extends Service implements Enlace.Oyente {
         boton.activo = activo; boton.invalidate();
         boolean verBoton = !editando;
         if (verBoton != puestoBoton) { if (verBoton) poner(boton, lugarBoton); else quitar(boton); puestoBoton = verBoton; }
-        boolean verCapa = activo && !editando && Datos.verTeclas(this);
-        capa.perfil = perfil; capa.anchoReal = ancho; capa.altoReal = alto; capa.mira = enlace.mira; capa.teclaMira = Datos.teclaMira(this);
-        lugarCapa.alpha = Datos.opacidad(this) / 100f;
+        boolean verCapa = activo && !editando; // aunque las teclas estén ocultas, el cursor se ve
+        teclas.perfil = perfil; teclas.anchoReal = ancho; teclas.altoReal = alto; teclas.mira = enlace.mira; teclas.teclaMira = Datos.teclaMira(this);
+        teclas.setVisibility(Datos.verTeclas(this) ? View.VISIBLE : View.GONE);
+        teclas.setAlpha(Datos.opacidad(this) / 100f);
+        lugarCapa.alpha = OPACIDAD_CAPA;
         if (verCapa && !puestaCapa) poner(capa, lugarCapa); else if (!verCapa && puestaCapa) quitar(capa); else if (verCapa) actualizar(capa, lugarCapa);
         puestaCapa = verCapa;
-        capa.invalidate();
+        teclas.invalidate();
+        cursor.ajustar(); cursor.mover(enlace.cursorX, enlace.cursorY, enlace.cursorEstado);
         if (puestoMenu) { cerrarMenu(); }
     }
 
@@ -239,7 +260,7 @@ public class Servicio extends Service implements Enlace.Oyente {
         int p = Ui.dp(this, 10);
         menu.setPadding(p, p, p, p);
         menu.setBackground(Ui.caja(0xF21A1D20, Ui.dp(this, 12), Ui.LINEA));
-        String estado = !enlace.conectado ? "Servicio sin activar.\nActívalo desde la app."
+        String estado = enlace.anticuado ? "La app se actualizó.\nActiva el servicio otra vez." : !enlace.conectado ? "Servicio sin activar.\nActívalo desde la app."
                 : "Teclado: " + (enlace.teclados > 0 ? "conectado" : "no hay") + "\nMouse: " + (enlace.mouses > 0 ? "conectado" : "no hay");
         TextView t = Ui.texto(this, perfil.nombre + "\n" + estado, 13, Ui.SUAVE);
         menu.addView(t);
@@ -266,7 +287,8 @@ public class Servicio extends Service implements Enlace.Oyente {
         if (si && enlace.teclados == 0 && enlace.mouses == 0) decir("Aún no hay teclado ni mouse conectados al celular.");
         quiereActivo = si;
         enlace.enviar("ACTIVO " + (si ? 1 : 0));
-        if (si) decir(perfil.tieneMira() ? "Teclas activas. " + Teclas.nombre(Datos.teclaMira(this)) + " activa y suelta la mira." : "Teclas activas.");
+        int m = Datos.teclaMira(this);
+        if (si) decir("Teclas activas." + (m > 0 ? " " + Teclas.nombre(m) + " cambia entre el cursor y la mira." : ""));
     }
 
     // ---------- editor ----------
@@ -274,6 +296,7 @@ public class Servicio extends Service implements Enlace.Oyente {
         if (borrador != null) return;
         cargar();
         borrador = perfil.copia();
+        cerrarMenu(); ponerBarra();
         enlace.enviar("ACTIVO 0"); // mientras se edita no se mapea nada
         mapa.perfil = borrador; mapa.anchoReal = ancho; mapa.altoReal = alto; mapa.elegido = -1; mapa.teclaMira = Datos.teclaMira(this);
         pintarPanel();
@@ -293,7 +316,15 @@ public class Servicio extends Service implements Enlace.Oyente {
         quitar(editor); puestoEditor = false;
         sincronizar();
         refrescar();
-        if (guardar) decir("Teclas guardadas.");
+        if (guardar) { decir("Teclas guardadas."); enlace.avisar(); }
+    }
+
+    /** En horizontal caben todos los botones del editor en un renglón, y queda más sitio para el panel. */
+    private boolean unRenglon() { return ancho > alto && ancho >= Ui.dp(this, 660); }
+    private void ponerBarra() {
+        if (barra != null) editor.removeView(barra);
+        barra = barraEditor();
+        editor.addView(barra, 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
     }
 
     private void soltarCaptura() { if (esperando != null) { esperando = null; enlace.enviar("NOCAPTURA"); } }
@@ -344,17 +375,18 @@ public class Servicio extends Service implements Enlace.Oyente {
         deslizable.setHorizontalScrollBarEnabled(false);
         deslizable.addView(anadir);
 
-        LinearLayout b = Ui.columna(this);
-        b.setGravity(Gravity.CENTER_HORIZONTAL);
+        boolean uno = unRenglon();
+        LinearLayout b = uno ? Ui.fila(this) : Ui.columna(this);
+        if (!uno) b.setGravity(Gravity.CENTER_HORIZONTAL);
         b.setPadding(p, p, p, p);
         b.setBackground(Ui.caja(0xF21A1D20, Ui.dp(this, 12), Ui.LINEA));
         b.addView(salir, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams abajo = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        abajo.topMargin = p;
+        if (uno) abajo.leftMargin = Ui.dp(this, 14); else abajo.topMargin = p;
         b.addView(deslizable, abajo);
         FrameLayout marco = new FrameLayout(this);
         int m = Ui.dp(this, 8);
-        marco.setPadding(m, Ui.dp(this, 28), m, 0); // por debajo de la barra de estado y de la cámara
+        marco.setPadding(m, Ui.dp(this, uno ? 8 : 28), m, 0); // por debajo de la barra de estado y de la cámara
         marco.addView(b);
         return marco;
     }
@@ -384,15 +416,15 @@ public class Servicio extends Service implements Enlace.Oyente {
         // El panel se aparta al lado contrario del control elegido, para no taparlo.
         boolean aLaIzquierda = k != null && k.x > 0.5f;
         FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(Math.min(Ui.dp(this, 250), ancho - Ui.dp(this, 20)), ViewGroup.LayoutParams.WRAP_CONTENT, (aLaIzquierda ? Gravity.LEFT : Gravity.RIGHT) | Gravity.BOTTOM);
-        l.leftMargin = l.rightMargin = Ui.dp(this, 10); l.topMargin = Ui.dp(this, 150); l.bottomMargin = Ui.dp(this, 16);
+        l.leftMargin = l.rightMargin = Ui.dp(this, 10); l.topMargin = Ui.dp(this, unRenglon() ? 82 : 150); l.bottomMargin = Ui.dp(this, 16);
         cajaPanel.setLayoutParams(l);
         if (k == null) {
             panel.addView(Ui.titulo(this, "Editando «" + borrador.nombre + "»"));
             panel.addView(Ui.texto(this, "Arrastra cada control hasta el botón del juego que debe tocar. Toca uno para elegir su tecla. Añade más con los botones de arriba.", 13, Ui.SUAVE), Ui.ancho(this, 6));
-            if (borrador.tieneMira()) panel.addView(botonTecla("Tecla de la mira", Datos.teclaMira(this), c -> { Datos.teclaMira(this, c); mapa.teclaMira = c; }), Ui.ancho(this, 10));
+            if (borrador.tieneMira()) panel.addView(botonTecla("Tecla de la mira", Datos.teclaMira(this), c -> { Datos.maestra(this, "teclaMira", c); mapa.teclaMira = c; }), Ui.ancho(this, 10));
             return;
         }
-        panel.addView(Ui.titulo(this, k.nombreTipo()));
+        panel.addView(Ui.titulo(this, k.titulo()));
         if (k.tipo == Perfil.TOQUE || k.tipo == Perfil.MACRO) panel.addView(botonTecla("Tecla", k.tecla, c -> k.tecla = c), Ui.ancho(this, 8));
         if (k.tipo == Perfil.PALANCA) {
             panel.addView(botonTecla("Arriba", k.arriba, c -> k.arriba = c), Ui.ancho(this, 8));
@@ -406,7 +438,7 @@ public class Servicio extends Service implements Enlace.Oyente {
             panel.addView(Ui.barra(this, "Sensibilidad horizontal", 1, 200, k.sx, "", v -> k.sx = v), Ui.ancho(this, 10));
             panel.addView(Ui.barra(this, "Sensibilidad vertical", 1, 200, k.sy, "", v -> k.sy = v), Ui.ancho(this, 4));
             panel.addView(conmutador("Invertir vertical: " + (k.invertir ? "sí" : "no"), () -> k.invertir = !k.invertir), Ui.ancho(this, 4));
-            panel.addView(botonTecla("Tecla de la mira", Datos.teclaMira(this), c -> { Datos.teclaMira(this, c); mapa.teclaMira = c; }), Ui.ancho(this, 6));
+            panel.addView(botonTecla("Tecla de la mira", Datos.teclaMira(this), c -> { Datos.maestra(this, "teclaMira", c); mapa.teclaMira = c; }), Ui.ancho(this, 6));
         }
         if (k.tipo == Perfil.MACRO) {
             panel.addView(conmutador(k.secuencia ? "Toca: uno tras otro" : "Toca: todo a la vez", () -> k.secuencia = !k.secuencia), Ui.ancho(this, 6));
@@ -425,6 +457,41 @@ public class Servicio extends Service implements Enlace.Oyente {
         TextView eliminar = opcion("Eliminar", v -> { soltarCaptura(); borrador.controles.remove(k); mapa.elegido = -1; pintarPanel(); mapa.invalidate(); });
         eliminar.setTextColor(Ui.ALERTA);
         panel.addView(eliminar, Ui.ancho(this, 12));
+    }
+
+    // ---------- cursor propio ----------
+    /** Un círculo que marca dónde tocaría el dedo. Se mueve sin redibujar nada: solo cambia de sitio. */
+    private final class Cursor extends View {
+        private final Paint pincel = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int[] sitio = new int[2];
+        private boolean pulsando;
+
+        Cursor(Context c) { super(c); setVisibility(GONE); }
+
+        void ajustar() {
+            int t = Ui.dp(Servicio.this, Datos.tamanoCursor(Servicio.this));
+            ViewGroup.LayoutParams l = getLayoutParams();
+            if (l.width != t) { l.width = l.height = t; setLayoutParams(l); }
+        }
+
+        void mover(float x, float y, int estado) {
+            if (estado == 0) { if (getVisibility() != GONE) setVisibility(GONE); return; }
+            capa.getLocationOnScreen(sitio);
+            float medio = getLayoutParams().width / 2f;
+            setTranslationX(x * ancho - sitio[0] - medio); setTranslationY(y * alto - sitio[1] - medio);
+            if (pulsando != (estado == 2)) { pulsando = estado == 2; invalidate(); }
+            if (getVisibility() != VISIBLE) setVisibility(VISIBLE);
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float m = getWidth() / 2f, d = getResources().getDisplayMetrics().density, r = m - 2.5f * d;
+            pincel.setStyle(Paint.Style.FILL); pincel.setColor(pulsando ? 0xCC8DB5AC : 0x40E6E8EA);
+            c.drawCircle(m, m, pulsando ? r * 0.85f : r, pincel);
+            // Borde oscuro y borde claro: se distingue sobre cualquier fondo.
+            pincel.setStyle(Paint.Style.STROKE); pincel.setStrokeWidth(4 * d); pincel.setColor(0xB3111315); c.drawCircle(m, m, r, pincel);
+            pincel.setStrokeWidth(2 * d); pincel.setColor(Ui.TINTA); c.drawCircle(m, m, r, pincel);
+            pincel.setStyle(Paint.Style.FILL); pincel.setColor(Ui.TINTA); c.drawCircle(m, m, 1.8f * d, pincel);
+        }
     }
 
     // ---------- botón flotante ----------

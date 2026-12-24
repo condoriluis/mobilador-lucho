@@ -5,7 +5,7 @@ import android.util.SparseArray;
 /** Nombres de las teclas y botones tal como los numera Linux (los mismos números que usa el servicio). */
 final class Teclas {
     static final int RUEDA_ARRIBA = 0x2f0, RUEDA_ABAJO = 0x2f1;
-    static final int W = 17, A = 30, S = 31, D = 32, ACENTO_GRAVE = 41, CLIC = 272, CLIC_DERECHO = 273;
+    static final int W = 17, A = 30, S = 31, D = 32, ACENTO_GRAVE = 41, CLIC = 272, CLIC_DERECHO = 273, F9 = 67, F10 = 68;
     private static final SparseArray<String> N = new SparseArray<>();
 
     private Teclas() {}
@@ -15,7 +15,7 @@ final class Teclas {
     static {
         N.put(1, "Esc"); fila(2, "1234567890"); N.put(12, "-"); N.put(13, "="); N.put(14, "Borrar"); N.put(15, "Tab");
         fila(16, "QWERTYUIOP"); N.put(26, "["); N.put(27, "]"); N.put(28, "Enter"); N.put(29, "Ctrl");
-        fila(30, "ASDFGHJKL"); N.put(39, ";"); N.put(40, "'"); N.put(41, "`"); N.put(42, "Shift"); N.put(43, "\\");
+        fila(30, "ASDFGHJKL"); N.put(39, ";"); N.put(40, "'"); N.put(41, "` (izq. del 1)"); N.put(42, "Shift"); N.put(43, "\\");
         fila(44, "ZXCVBNM"); N.put(51, ","); N.put(52, "."); N.put(53, "/"); N.put(54, "Shift der."); N.put(55, "Num *");
         N.put(56, "Alt"); N.put(57, "Espacio"); N.put(58, "Bloq Mayús");
         for (int i = 0; i < 10; i++) N.put(59 + i, "F" + (i + 1));

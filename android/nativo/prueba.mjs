@@ -6,18 +6,19 @@ import assert from 'node:assert/strict';
 
 const programa = process.argv[2];
 const W = 17, A = 30, S = 31, D = 32, F = 33, E = 18, V = 47, ALT = 56, CLIC = 272, RUEDA_ARRIBA = 0x2f0;
-const PERFIL = ['PANTALLA 2400 1080', 'PERFIL 6',
+const PERFIL = ['PANTALLA 2400 1080', 'PERFIL 7',
   `T 0.64 0.58 ${F}`, `P 0.15 0.70 0.11 ${W} ${S} ${A} ${D}`, 'M 0.64 0.40 50 45 0',
   `C 0.50 0.50 ${E} 0 80 0 1 0.56 0.50`, `C 0.30 0.30 ${V} 1 60 1 2 0.35 0.30 0.40 0.30`, `T 0.84 0.66 ${CLIC}`, `T 0.61 0.90 ${RUEDA_ARRIBA}`];
-PERFIL[1] = 'PERFIL 7';
+PERFIL.push('MAESTRAS 56 0 0');
 
 function correr(lineas) {
   const r = spawnSync(programa, { input: [...PERFIL, ...lineas].join('\n') + '\n', encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  const toques = [], avisos = [], apoyados = new Map(); let max = 0;
+  const toques = [], avisos = [], ruedas = [], apoyados = new Map(); let max = 0;
   for (const l of r.stdout.trim().split('\n')) {
     if (l.startsWith('#')) { avisos.push(l.slice(2)); continue; }
     const b = Buffer.from(l, 'hex');
+    if (b[0] === 3) { assert.equal(b.length, 21); ruedas.push(b.readInt16BE(15)); continue; }
     assert.equal(b.length, 32); assert.equal(b[0], 2);
     const t = { a: ['v', '^', '~'][b[1]], id: Number(b.readBigUInt64BE(2)), x: b.readInt32BE(10), y: b.readInt32BE(14) };
     // La secuencia siempre tiene sentido.
@@ -27,7 +28,7 @@ function correr(lineas) {
     assert.ok(max <= 10); assert.ok(t.x >= 0 && t.x <= 2400 && t.y >= 0 && t.y <= 2400);
     toques.push(t);
   }
-  return { toques, avisos, quedan: [...apoyados.keys()], texto: toques.map((t) => `${t.a}${t.id}@${t.x},${t.y}`).join(' ') };
+  return { toques, avisos, ruedas, quedan: [...apoyados.keys()], texto: toques.map((t) => `${t.a}${t.id}@${t.x},${t.y}`).join(' ') };
 }
 const prueba = (nombre, fn) => { fn(); console.log('ok', nombre); };
 
@@ -49,26 +50,71 @@ prueba('toques muy rápidos de dirección no se pisan', () => {
   const l = ['ACTIVO 1']; for (let i = 0; i < 15; i++) l.push(`K ${A} 1`, `D ${i % 3 ? 3 : 12}`, `K ${A} 0`, `D ${i % 2 ? 2 : 10}`);
   assert.equal(correr(l).quedan.length, 0);
 });
-prueba('la mira sigue al mouse, se recentra con pausa y no pierde movimiento', () => {
-  const l = ['ACTIVO 1', `K ${ALT} 1`, `K ${ALT} 0`]; for (let i = 0; i < 20; i++) l.push('R 8 2', 'D 2');
-  const r = correr(l); const m = r.toques.filter((t) => t.id === 120);
-  assert.ok(r.avisos.includes('MIRA 1') && r.avisos.includes('RESERVA_MOUSE 1'));
+const MIRA = [`K ${ALT} 1`, `K ${ALT} 0`];
+const deLaMira = (r) => r.toques.filter((t) => t.id === 120 || t.id === 121);
+/** Lo que gira la cámara: la suma de los arrastres, sin contar los saltos de un dedo al siguiente. */
+const giro = (m) => m.reduce((n, t, i) => n + (t.a === '~' ? t.x - m[i - 1].x : 0), 0);
+prueba('la mira sigue al mouse', () => {
+  const l = ['ACTIVO 1', ...MIRA]; for (let i = 0; i < 20; i++) l.push('R 8 2', 'D 6');
+  const r = correr(l), m = deLaMira(r);
+  assert.ok(r.avisos.includes('MIRA 1'));
   assert.equal(m[0].a, 'v'); assert.ok(Math.abs(m[0].x - 1536) < 10 && Math.abs(m[0].y - 432) < 10);
-  assert.equal(m.filter((t) => t.a === '~').length, 20, 'un envío por movimiento');
-  assert.ok(Math.abs((m.at(-1).x - m[0].x) - 300) < 6, `160 cuentas son 300 px con 50 %: ${m.at(-1).x - m[0].x}`);
-  for (let i = 2; i < m.length; i++) assert.ok(m[i].x >= m[i - 1].x);
-  const l2 = ['ACTIVO 1', `K ${ALT} 1`, `K ${ALT} 0`]; for (let i = 0; i < 60; i++) l2.push('R 30 0', 'D 2'); l2.push('D 40');
-  const z = correr(l2).toques.filter((t) => t.id === 120);
-  assert.ok(z.filter((t) => t.a === '^').length >= 1, 'se recentra');
-  const sube = z.findIndex((t) => t.a === '^'); assert.equal(z[sube + 1].a, 'v'); assert.ok(Math.abs(z[sube + 1].x - 1536) < 10);
-  assert.ok(z.slice(sube + 2).some((t) => t.a === '~'), 'sigue girando después de volver');
+  assert.ok(Math.abs(giro(m) - 300) < 6, `160 cuentas son 300 px con 50 %: ${giro(m)}`);
+  for (let i = 1; i < m.length; i++) assert.ok(m[i].x >= m[i - 1].x, 'nunca retrocede');
 });
-prueba('los botones del mouse solo cuentan con la mira', () => {
-  assert.equal(correr(['ACTIVO 1', `K ${CLIC} 1`, `K ${CLIC} 0`]).toques.length, 0, 'con cursor libre el mouse es de Android');
-  const r = correr(['ACTIVO 1', `K ${ALT} 1`, `K ${ALT} 0`, `K ${CLIC} 1`, `K ${CLIC} 0`, 'W 1', 'D 80']);
+prueba('un mouse de 1000 avisos por segundo no satura: se suman sin perder nada', () => {
+  const l = ['ACTIVO 1', ...MIRA]; for (let i = 0; i < 200; i++) l.push('R 1 0', 'D 1'); l.push('D 20');
+  const m = deLaMira(correr(l)), n = m.filter((t) => t.a === '~').length;
+  assert.ok(n > 15 && n <= 62, `envíos: ${n}`);
+  assert.ok(Math.abs(giro(m) - 375) < 4, `giro ${giro(m)}`);
+});
+prueba('girar mucho a izquierda y derecha: vuelve al centro sin perder movimiento ni ir hacia atrás', () => {
+  for (const s of [1, -1]) {
+    const l = ['ACTIVO 1', ...MIRA]; for (let i = 0; i < 150; i++) l.push(`R ${s * 20} 0`, 'D 2'); l.push('D 60');
+    const m = deLaMira(correr(l));
+    assert.ok(Math.abs(giro(m) - s * 5625) < 12, `3000 cuentas son 5625 px: ${giro(m)}`);
+    for (let i = 1; i < m.length; i++) if (m[i].a === '~') assert.ok((m[i].x - m[i - 1].x) * s >= 0, 'un arrastre nunca va hacia atrás');
+    for (let i = 1; i < m.length; i++) if (m[i].a === 'v') assert.notEqual(m[i].id, m[i - 1].id, 'el dedo nuevo lleva otro número');
+    const vueltas = m.filter((t) => t.a === '^').length; assert.ok(vueltas >= 2 && vueltas <= 9, `vueltas ${vueltas}`);
+  }
+});
+prueba('con el mouse quieto, el dedo vuelve al centro; si está cerca, no hace nada', () => {
+  const lejos = deLaMira(correr(['ACTIVO 1', ...MIRA, 'R 300 0', 'D 260', 'NOCAPTURA']));
+  assert.ok(lejos.some((t, i) => t.a === '^' && lejos[i + 1]?.a === 'v' && Math.abs(lejos[i + 1].x - 1536) < 10));
+  assert.equal(deLaMira(correr(['ACTIVO 1', ...MIRA, 'R 20 0', 'D 260'])).filter((t) => t.a === 'v').length, 1);
+});
+prueba('el cursor es un dedo: toca donde está, arrastra y se ve en la app', () => {
+  const r = correr(['ACTIVO 1', 'R 128 0', 'D 10', `K ${CLIC} 1`, 'D 10', 'R 64 32', 'D 10', `K ${CLIC} 0`]);
+  assert.equal(r.texto, 'v1@1440,540 ~1@1560,600 ^1@1560,600');
+  assert.ok(r.avisos.includes('PUNTERO 5000 5000 1') && r.avisos.includes('PUNTERO 6000 5000 2') && r.avisos.includes('PUNTERO 6500 5556 1'), r.avisos.join('|'));
+});
+prueba('el clic cae donde se ve el cursor aunque se acabe de mover', () => { assert.equal(correr(['ACTIVO 1', 'R 10 0', 'R 10 0', 'R 108 0', `K ${CLIC} 1`, `K ${CLIC} 0`]).texto, 'v1@1440,540 ^1@1440,540'); });
+prueba('el cursor no sale de la pantalla y respeta su velocidad', () => {
+  const r = correr(['ACTIVO 1', 'R 9000 9000', 'D 10', `K ${CLIC} 1`, `K ${CLIC} 0`]); assert.equal(r.texto, 'v1@2399,1079 ^1@2399,1079');
+  assert.equal(correr(['VELOCIDAD 100', 'ACTIVO 1', 'R 64 0', `K ${CLIC} 1`]).texto.split(' ')[0], 'v1@1440,540');
+});
+prueba('pasar del cursor a la mira con el clic pulsado no deja el dedo apoyado', () => {
+  const r = correr(['ACTIVO 1', `K ${CLIC} 1`, ...MIRA, `K ${CLIC} 0`, ...MIRA, `K ${CLIC} 1`, `K ${CLIC} 0`]);
+  assert.equal(r.toques.filter((t) => t.id === 1).map((t) => t.a).join(''), 'v^v^');
+  assert.equal(correr(['ACTIVO 1', `K ${CLIC} 1`, 'ACTIVO 0']).quedan.length, 0);
+});
+prueba('alternar muy rápido durante la vuelta al centro no rompe nada', () => {
+  const l = ['ACTIVO 1']; for (let i = 0; i < 30; i++) l.push(...MIRA, 'R 900 0', `D ${i % 7}`); assert.ok(correr(l).quedan.length <= 1);
+});
+prueba('teclas maestras: las del mapeo valen en pausa y ninguna llega al juego', () => {
+  const r = correr(['MAESTRAS 56 68 67', `T 0 0 0`, 'K 68 1', 'K 68 0', 'K 67 1', 'K 67 0', 'ACTIVO 1', 'K 68 1', 'K 68 0']);
+  assert.deepEqual(r.avisos.filter((a) => a.startsWith('PEDIDO')), ['PEDIDO MAPEO', 'PEDIDO VER', 'PEDIDO MAPEO']); assert.equal(r.toques.length, 0);
+  const q = correr([`MAESTRAS ${CLIC + 3} 0 0`, 'ACTIVO 1', `K ${CLIC + 3} 1`, `K ${CLIC + 3} 0`]); assert.ok(q.avisos.includes('MIRA 1'), 'un botón del mouse también sirve');
+});
+prueba('sin mira en el perfil, la maestra apaga el cursor y el clic pasa a ser tecla', () => {
+  const r = correr(['PERFIL 1', `T 0.25 0.5 ${CLIC}`, 'ACTIVO 1', ...MIRA, 'R 50 0', `K ${CLIC} 1`, `K ${CLIC} 0`]); assert.equal(r.texto, 'v40@600,540 ^40@600,540');
+});
+prueba('los botones del mouse y la rueda, con la mira, son teclas', () => {
+  const r = correr(['ACTIVO 1', ...MIRA, `K ${CLIC} 1`, `K ${CLIC} 0`, 'W 1', 'D 80']);
   assert.ok(r.texto.includes('v240@2016,713 ^240@2016,713'), r.texto);
   assert.ok(r.texto.includes('v280@1464,972') && r.texto.includes('^280@1464,972'), 'la rueda da un pulso');
 });
+prueba('con el cursor, la rueda desplaza', () => { const r = correr(['ACTIVO 1', 'W 1', 'W -1']); assert.deepEqual(r.ruedas, [2048, -2048]); });
 prueba('soltar la mira con botones pulsados no deja dedos', () => {
   const r = correr(['ACTIVO 1', `K ${ALT} 1`, `K ${ALT} 0`, `K ${CLIC} 1`, `K ${ALT} 1`, `K ${ALT} 0`]);
   assert.ok(r.avisos.includes('MIRA 0')); assert.equal(r.quedan.length, 0);

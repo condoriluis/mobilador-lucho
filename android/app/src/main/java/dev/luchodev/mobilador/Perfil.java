@@ -15,6 +15,7 @@ final class Perfil {
 
     static final class Control {
         int tipo = TOQUE;
+        String nombre = "";                          // «Disparar», «Saltar»…: para reconocerlo en la lista
         float x = 0.5f, y = 0.5f;
         int tecla;                                   // toque y macro
         int arriba = Teclas.W, abajo = Teclas.S, izquierda = Teclas.A, derecha = Teclas.D; // palanca
@@ -27,7 +28,7 @@ final class Perfil {
 
         JSONObject json() throws JSONException {
             JSONObject o = new JSONObject();
-            o.put("tipo", tipo); o.put("x", x); o.put("y", y); o.put("tecla", tecla);
+            o.put("tipo", tipo); o.put("nombre", nombre); o.put("x", x); o.put("y", y); o.put("tecla", tecla);
             o.put("arriba", arriba); o.put("abajo", abajo); o.put("izquierda", izquierda); o.put("derecha", derecha); o.put("radio", radio);
             o.put("sx", sx); o.put("sy", sy); o.put("invertir", invertir);
             o.put("secuencia", secuencia); o.put("repetir", repetir); o.put("pausa", pausa);
@@ -41,6 +42,8 @@ final class Perfil {
             Control c = new Control();
             int t = o.optInt("tipo", TOQUE);
             c.tipo = t >= TOQUE && t <= MACRO ? t : TOQUE;
+            String n = o.optString("nombre", "").trim();
+            c.nombre = n.length() > 24 ? n.substring(0, 24) : n;
             c.x = entre((float) o.optDouble("x", 0.5), 0, 1); c.y = entre((float) o.optDouble("y", 0.5), 0, 1);
             c.tecla = tecla(o.optInt("tecla", 0));
             c.arriba = tecla(o.optInt("arriba", Teclas.W)); c.abajo = tecla(o.optInt("abajo", Teclas.S));
@@ -70,6 +73,7 @@ final class Perfil {
             }
         }
 
+        String titulo() { return nombre.isEmpty() ? nombreTipo() : nombre; }
         String nombreTipo() { return tipo == PALANCA ? "Palanca" : tipo == MIRA ? "Mira" : tipo == MACRO ? "Macro" : "Botón"; }
     }
 
@@ -115,22 +119,22 @@ final class Perfil {
         return s.toString();
     }
 
-    private static Control toque(float x, float y, int tecla) { Control c = new Control(); c.x = x; c.y = y; c.tecla = tecla; return c; }
+    private static Control toque(String nombre, float x, float y, int tecla) { Control c = new Control(); c.nombre = nombre; c.x = x; c.y = y; c.tecla = tecla; return c; }
 
     /** Un punto de partida para juegos de disparos en horizontal: cada quien lo acomoda sobre los botones de su juego. */
     static Perfil inicial() {
         Perfil p = new Perfil();
         p.nombre = "Disparos";
-        Control palanca = new Control(); palanca.tipo = PALANCA; palanca.x = 0.15f; palanca.y = 0.72f; p.controles.add(palanca);
-        Control mira = new Control(); mira.tipo = MIRA; mira.x = 0.62f; mira.y = 0.42f; p.controles.add(mira);
-        p.controles.add(toque(0.90f, 0.62f, Teclas.CLIC));          // disparar
-        p.controles.add(toque(0.94f, 0.42f, Teclas.CLIC_DERECHO));  // apuntar
-        p.controles.add(toque(0.94f, 0.84f, 57));                   // saltar: Espacio
-        p.controles.add(toque(0.85f, 0.90f, 46));                   // agacharse: C
-        p.controles.add(toque(0.76f, 0.90f, 19));                   // recargar: R
-        p.controles.add(toque(0.60f, 0.62f, 33));                   // recoger: F
-        p.controles.add(toque(0.45f, 0.92f, 2));                    // arma 1
-        p.controles.add(toque(0.55f, 0.92f, 3));                    // arma 2
+        Control palanca = new Control(); palanca.nombre = "Moverse"; palanca.tipo = PALANCA; palanca.x = 0.15f; palanca.y = 0.72f; p.controles.add(palanca);
+        Control mira = new Control(); mira.nombre = "Cámara"; mira.tipo = MIRA; mira.x = 0.62f; mira.y = 0.42f; p.controles.add(mira);
+        p.controles.add(toque("Disparar", 0.90f, 0.62f, Teclas.CLIC));
+        p.controles.add(toque("Apuntar", 0.94f, 0.42f, Teclas.CLIC_DERECHO));
+        p.controles.add(toque("Saltar", 0.94f, 0.84f, 57));
+        p.controles.add(toque("Agacharse", 0.85f, 0.90f, 46));
+        p.controles.add(toque("Recargar", 0.76f, 0.90f, 19));
+        p.controles.add(toque("Recoger", 0.60f, 0.62f, 33));
+        p.controles.add(toque("Arma 1", 0.45f, 0.92f, 2));
+        p.controles.add(toque("Arma 2", 0.55f, 0.92f, 3));
         return p;
     }
 }

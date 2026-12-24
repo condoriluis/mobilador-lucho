@@ -94,7 +94,113 @@ public class Principal extends Activity implements Enlace.Oyente {
 
     @Override public void alCambiar() { if (visible) pintar(); }
     @Override public void alConectar() {}
-    @Override public void alTecla(int codigo) {}
+    @Override public void alTecla(int codigo) { tomarTecla(codigo); }
+
+    // ---------- elegir una tecla ----------
+    private interface ConTecla { void usar(int codigo); }
+    private ConTecla esperando;
+    private AlertDialog dialogoTecla;
+
+    /** Espera una tecla o un botón del mouse. Sirve con el servicio sin activar: Android también dice qué tecla fue. */
+    private void pedirTecla(String para, boolean quitable, ConTecla al) {
+        esperando = al;
+        if (enlace.conectado) enlace.enviar("CAPTURA");
+        AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle(para)
+                .setMessage("Pulsa en tu teclado la tecla que quieras, o un botón del mouse.").setNegativeButton("Cancelar", null);
+        if (quitable) b.setNeutralButton("Sin tecla", (d, w) -> { ConTecla c = esperando; esperando = null; if (c != null) c.usar(0); });
+        dialogoTecla = b.create();
+        dialogoTecla.setOnKeyListener((d, k, e) -> {
+            int codigo = e.getScanCode();
+            // «Atrás» del propio celular cierra el diálogo; todo lo demás es la tecla elegida.
+            if (codigo <= 0 || (k == android.view.KeyEvent.KEYCODE_BACK && codigo != 1)) return false;
+            if (k == android.view.KeyEvent.KEYCODE_VOLUME_UP || k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN || k == android.view.KeyEvent.KEYCODE_POWER) return false;
+            if (e.getAction() == android.view.KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) tomarTecla(codigo);
+            return true;
+        });
+        dialogoTecla.setOnDismissListener(d -> { if (esperando != null) esperando = null; if (enlace.conectado) enlace.enviar("NOCAPTURA"); });
+        dialogoTecla.show();
+        View v = dialogoTecla.getWindow().getDecorView();
+        v.setOnGenericMotionListener((w, e) -> {
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_SCROLL) { tomarTecla(e.getAxisValue(android.view.MotionEvent.AXIS_VSCROLL) > 0 ? Teclas.RUEDA_ARRIBA : Teclas.RUEDA_ABAJO); return true; }
+            if (e.getActionMasked() != android.view.MotionEvent.ACTION_BUTTON_PRESS) return false;
+            switch (e.getActionButton()) { // el clic izquierdo no: hace falta para pulsar «Cancelar»
+                case android.view.MotionEvent.BUTTON_SECONDARY: tomarTecla(273); return true;
+                case android.view.MotionEvent.BUTTON_TERTIARY: tomarTecla(274); return true;
+                case android.view.MotionEvent.BUTTON_BACK: tomarTecla(275); return true;
+                case android.view.MotionEvent.BUTTON_FORWARD: tomarTecla(276); return true;
+                default: return false;
+            }
+        });
+    }
+
+    private void tomarTecla(int codigo) {
+        ConTecla c = esperando;
+        if (c == null || codigo <= 0) return;
+        esperando = null;
+        if (dialogoTecla != null) dialogoTecla.dismiss();
+        c.usar(codigo);
+    }
+
+    /** Un renglón: qué es a la izquierda, su tecla a la derecha. */
+    private View filaTecla(String nombre, String detalle, View.OnClickListener alNombre, int codigo, View.OnClickListener alTecla) {
+        LinearLayout f = Ui.fila(this);
+        LinearLayout t = Ui.columna(this);
+        t.setGravity(Gravity.CENTER_VERTICAL); t.setMinimumHeight(Ui.dp(this, 48));
+        t.addView(Ui.texto(this, nombre, 15, Ui.TINTA));
+        if (detalle != null) t.addView(Ui.texto(this, detalle, 12, Ui.SUAVE));
+        if (alNombre != null) t.setOnClickListener(alNombre);
+        f.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView b = Ui.boton(this, codigo > 0 ? Teclas.nombre(codigo) : "Elegir", false);
+        if (codigo <= 0) b.setTextColor(Ui.ALERTA);
+        b.setOnClickListener(alTecla);
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Ui.dp(this, 132), ViewGroup.LayoutParams.WRAP_CONTENT);
+        l.leftMargin = Ui.dp(this, 10);
+        f.addView(b, l);
+        return f;
+    }
+
+    private void tarjetaTeclas(final List<Perfil> perfiles, final int elegido) {
+        final Perfil q = perfiles.get(elegido);
+        LinearLayout t = Ui.tarjeta(this);
+        t.addView(Ui.titulo(this, "Teclas de «" + q.nombre + "»"));
+        t.addView(Ui.texto(this, "Toca una tecla para cambiarla, o su nombre para renombrarla. Dónde toca cada una se acomoda sobre el juego.", 13, Ui.SUAVE), Ui.ancho(this, 4));
+        final Runnable guardar = () -> { Datos.guardarPerfiles(this, perfiles); recargar(); };
+        for (int i = 0; i < q.controles.size(); i++) {
+            final Perfil.Control k = q.controles.get(i);
+            final String titulo = k.nombre.isEmpty() ? k.nombreTipo() + " " + (i + 1) : k.nombre;
+            final View.OnClickListener renombrar = v -> pedirNombre("Nombre del control", k.nombre, n -> { k.nombre = n.length() > 24 ? n.substring(0, 24) : n; guardar.run(); });
+            if (k.tipo == Perfil.TOQUE || k.tipo == Perfil.MACRO)
+                t.addView(filaTecla(titulo, k.nombre.isEmpty() ? null : k.nombreTipo(), renombrar, k.tecla, v -> pedirTecla("Tecla para «" + titulo + "»", false, c -> { k.tecla = c; guardar.run(); })), Ui.ancho(this, 6));
+            else if (k.tipo == Perfil.PALANCA) {
+                t.addView(filaTecla(titulo + ": arriba", null, renombrar, k.arriba, v -> pedirTecla("Arriba", false, c -> { k.arriba = c; guardar.run(); })), Ui.ancho(this, 6));
+                t.addView(filaTecla(titulo + ": abajo", null, renombrar, k.abajo, v -> pedirTecla("Abajo", false, c -> { k.abajo = c; guardar.run(); })), Ui.ancho(this, 6));
+                t.addView(filaTecla(titulo + ": izquierda", null, renombrar, k.izquierda, v -> pedirTecla("Izquierda", false, c -> { k.izquierda = c; guardar.run(); })), Ui.ancho(this, 6));
+                t.addView(filaTecla(titulo + ": derecha", null, renombrar, k.derecha, v -> pedirTecla("Derecha", false, c -> { k.derecha = c; guardar.run(); })), Ui.ancho(this, 6));
+            } else if (k.tipo == Perfil.MIRA) {
+                t.addView(Ui.barra(this, titulo + ", sensibilidad horizontal", 1, 200, k.sx, "", v -> { k.sx = v; Datos.guardarPerfiles(this, perfiles); avisarServicio(); }), Ui.ancho(this, 10));
+                t.addView(Ui.barra(this, titulo + ", sensibilidad vertical", 1, 200, k.sy, "", v -> { k.sy = v; Datos.guardarPerfiles(this, perfiles); avisarServicio(); }), Ui.ancho(this, 4));
+            }
+        }
+        TextView editar = Ui.boton(this, "Añadir o mover teclas en la pantalla", true);
+        editar.setOnClickListener(v -> {
+            if (!Settings.canDrawOverlays(this)) { decir("Primero da el permiso del paso 1."); return; }
+            try { startForegroundService(new Intent(this, Servicio.class).setAction(Servicio.EDITAR)); } catch (Exception e) { decir("No se pudo abrir el editor: " + e.getMessage()); }
+        });
+        t.addView(editar, Ui.ancho(this, 12));
+        cuerpo.addView(t, Ui.ancho(this, 12));
+    }
+
+    private void tarjetaMaestras() {
+        LinearLayout t = Ui.tarjeta(this);
+        t.addView(Ui.titulo(this, "Teclas maestras y cursor"));
+        t.addView(Ui.texto(this, "Valen en todos los perfiles y nunca llegan al juego.", 13, Ui.SUAVE), Ui.ancho(this, 4));
+        t.addView(filaTecla("Cursor / mira", "Cambia entre el cursor y mover la cámara", null, Datos.teclaMira(this), v -> pedirTecla("Cursor / mira", true, c -> { Datos.maestra(this, "teclaMira", c); recargar(); })), Ui.ancho(this, 8));
+        t.addView(filaTecla("Activar / pausar", "Enciende y apaga todas las teclas", null, Datos.teclaMapeo(this), v -> pedirTecla("Activar / pausar las teclas", true, c -> { Datos.maestra(this, "teclaMapeo", c); recargar(); })), Ui.ancho(this, 6));
+        t.addView(filaTecla("Ver / ocultar", "Muestra u oculta las teclas sobre el juego", null, Datos.teclaVer(this), v -> pedirTecla("Ver / ocultar las teclas", true, c -> { Datos.maestra(this, "teclaVer", c); recargar(); })), Ui.ancho(this, 6));
+        t.addView(Ui.barra(this, "Velocidad del cursor", 10, 200, Datos.velocidadCursor(this), "", v -> { Datos.velocidadCursor(this, v); avisarServicio(); }), Ui.ancho(this, 12));
+        t.addView(Ui.barra(this, "Tamaño del cursor", 16, 56, Datos.tamanoCursor(this), "", v -> { Datos.tamanoCursor(this, v); avisarServicio(); }), Ui.ancho(this, 4));
+        cuerpo.addView(t, Ui.ancho(this, 12));
+    }
 
     private void decir(String t) { Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
 
@@ -150,14 +256,14 @@ public class Principal extends Activity implements Enlace.Oyente {
         LinearLayout estado = Ui.tarjeta(this);
         LinearLayout linea = Ui.fila(this);
         linea.addView(punto(conectado ? Ui.ACENTO : Ui.ALERTA));
-        linea.addView(Ui.titulo(this, conectado ? "Servicio activo" : "Servicio sin activar"));
+        linea.addView(Ui.titulo(this, conectado ? "Servicio activo" : enlace.anticuado ? "Activa el servicio otra vez" : "Servicio sin activar"));
         estado.addView(linea);
         if (conectado) {
             estado.addView(Ui.texto(this, "Teclado: " + (enlace.teclados > 0 ? "conectado" : "no hay") + "   ·   Mouse: " + (enlace.mouses > 0 ? "conectado" : "no hay"), 14, Ui.SUAVE), Ui.ancho(this, 6));
             if (enlace.teclados == 0 && enlace.mouses == 0)
                 estado.addView(Ui.texto(this, "Conecta un teclado y un mouse al celular (cable OTG o Bluetooth), o usa los de la PC con Mobilador USB en modo «App de teclas».", 13, Ui.SUAVE), Ui.ancho(this, 6));
         } else {
-            estado.addView(Ui.texto(this, "El servicio es lo que convierte tus teclas en toques. Android solo deja arrancarlo con permisos de depuración, y hay que repetirlo cada vez que el celular se reinicia.", 13, Ui.SUAVE), Ui.ancho(this, 6));
+            estado.addView(Ui.texto(this, enlace.anticuado ? "La app se actualizó y en el celular sigue el servicio anterior. Repite el paso 2 para usar el nuevo." : "El servicio es lo que convierte tus teclas en toques. Android solo deja arrancarlo con permisos de depuración, y hay que repetirlo cada vez que el celular se reinicia.", 13, Ui.SUAVE), Ui.ancho(this, 6));
         }
         if (!problemaArchivos.isEmpty()) {
             TextView aviso = Ui.texto(this, problemaArchivos, 13, Ui.ALERTA);
@@ -200,7 +306,7 @@ public class Principal extends Activity implements Enlace.Oyente {
         final int elegido = Datos.elegido(this);
         LinearLayout tarjeta = Ui.tarjeta(this);
         tarjeta.addView(Ui.titulo(this, "Perfil de teclas"));
-        tarjeta.addView(Ui.texto(this, "Un perfil por juego. Las teclas se acomodan sobre el juego, con «Editar teclas» del botón flotante.", 13, Ui.SUAVE), Ui.ancho(this, 4));
+        tarjeta.addView(Ui.texto(this, "Un perfil por juego.", 13, Ui.SUAVE), Ui.ancho(this, 4));
         for (int i = 0; i < perfiles.size(); i++) {
             final int n = i;
             Perfil q = perfiles.get(i);
@@ -227,6 +333,9 @@ public class Principal extends Activity implements Enlace.Oyente {
         tarjeta.addView(acciones, Ui.ancho(this, 10));
         cuerpo.addView(tarjeta, Ui.ancho(this, 12));
 
+        tarjetaTeclas(perfiles, elegido);
+        tarjetaMaestras();
+
         // Ajustes
         LinearLayout ajustes = Ui.tarjeta(this);
         ajustes.addView(Ui.titulo(this, "Teclas sobre el juego"));
@@ -234,8 +343,7 @@ public class Principal extends Activity implements Enlace.Oyente {
         TextView mostrar = Ui.boton(this, ver ? "Se muestran mientras juegas" : "Ocultas mientras juegas", false);
         mostrar.setOnClickListener(v -> { Datos.verTeclas(this, !ver); recargar(); });
         ajustes.addView(mostrar, Ui.ancho(this, 10));
-        ajustes.addView(Ui.barra(this, "Opacidad", 20, 80, Datos.opacidad(this), " %", v -> { Datos.opacidad(this, v); avisarServicio(); }), Ui.ancho(this, 10));
-        ajustes.addView(Ui.texto(this, "Mira: " + Teclas.nombre(Datos.teclaMira(this)) + " la activa y la suelta. Con la mira suelta, el mouse mueve el cursor de Android. Se cambia al editar las teclas.", 13, Ui.SUAVE), Ui.ancho(this, 4));
+        ajustes.addView(Ui.barra(this, "Opacidad", 20, 100, Datos.opacidad(this), " %", v -> { Datos.opacidad(this, v); avisarServicio(); }), Ui.ancho(this, 10));
         cuerpo.addView(ajustes, Ui.ancho(this, 12));
 
         TextView nota = Ui.texto(this, "Algunos juegos no permiten jugar con teclado y mouse y pueden suspender la cuenta. Úsalo bajo tu responsabilidad.", 12, Ui.SUAVE);

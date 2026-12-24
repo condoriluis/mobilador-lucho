@@ -5,8 +5,9 @@
 // que es quien tiene permiso para simularlos: por eso el servicio se arranca desde `adb shell` (ver activar.sh).
 // El servicio queda de fondo aunque se desconecte el cable, y arranca y vigila él mismo a scrcpy-server.
 //
-// Mientras está activo, el teclado queda reservado para el servicio (el resto de Android no ve esas teclas). El mouse
-// solo se reserva con la mira activa; con el cursor libre lo maneja Android, como siempre.
+// Mientras está activo, teclado y mouse quedan reservados para el servicio. El mouse tiene dos modos, que se alternan
+// con una tecla maestra: la mira (mueve la cámara del juego) y el cursor propio, que se comporta como un dedo: el clic
+// izquierdo toca donde está el cursor y se puede arrastrar. El dibujo del cursor lo pone la app.
 //
 // Modo de prueba (-DPRUEBA, en Linux): las entradas y las órdenes llegan por la entrada estándar y los toques salen
 // por la salida estándar en hexadecimal. Así se prueba toda la lógica sin celular.
@@ -31,7 +32,7 @@
 #include <arpa/inet.h>
 #include <linux/input.h>
 
-#define VERSION "1"
+#define VERSION "2"             // súbela si cambian las órdenes: la app pide activar de nuevo un servicio viejo
 #ifndef APP_PROCESS
 #define APP_PROCESS "/system/bin/app_process"
 #endif
@@ -53,7 +54,8 @@
 #define MOVER 2
 
 enum { TOQUE = 1, PALANCA, MIRA, MACRO };
-enum { T_PALANCA = 1, T_MACRO, T_MIRA, T_PULSO };
+enum { T_PALANCA = 1, T_MACRO, T_MIRA, T_PULSO, T_ENVIO, T_REPOSO, T_PUNTERO };
+#define DEDO_CURSOR 1         // los de los controles empiezan en 40
 
 typedef struct {
   int tipo, tecla, arriba, abajo, izquierda, derecha;
@@ -76,7 +78,7 @@ static Dedo dedos[MAX_DEDOS];
 static int ndedos;
 static unsigned char pulsadas[MAX_TECLA / 8 + 1];
 static int ancho = 2400, alto = 1080;   // pantalla tal como está girada
-static int tecla_mira = KEY_LEFTALT;
+static int tecla_mira = KEY_GRAVE, tecla_mapeo, tecla_ver; // teclas maestras (0: ninguna)
 static int activo, apuntando, capturando, recentrando;
 static double pend_x, pend_y;
 static int canal = -1, canal_roto;      // canal de control de scrcpy-server
@@ -104,20 +106,23 @@ static void decir(const char *formato, ...) {
 // Guardián: al celular solo llegan secuencias con sentido (apoyar, mover, levantar). Un «levantar» de un dedo que no
 // estaba apoyado se tomaría como un dedo nuevo y dejaría el control táctil corrupto.
 static int busca_dedo(uint64_t id) { for (int i = 0; i < ndedos; i++) if (dedos[i].id == id) return i; return -1; }
+static void emitir(const unsigned char *b, size_t n) {
+#ifdef PRUEBA
+  for (size_t i = 0; i < n; i++) printf("%02x", b[i]);
+  printf("\n");
+#else
+  if (canal >= 0 && !canal_roto && send(canal, b, n, MSG_NOSIGNAL) != (ssize_t)n) canal_roto = 1; // se reabrirá
+#endif
+}
 static void enviar(int accion, uint64_t id, double x, double y) {
   unsigned char b[32] = {0};
-  int px = (int)(limite(x, 0, 1) * ancho + 0.5), py = (int)(limite(y, 0, 1) * alto + 0.5);
+  int px = (int)(limite(x * ancho, 0, ancho - 1) + 0.5), py = (int)(limite(y * alto, 0, alto - 1) + 0.5);
   b[0] = 2; b[1] = (unsigned char)accion;
   for (int i = 0; i < 8; i++) b[2 + i] = (unsigned char)(id >> (56 - 8 * i));
   for (int i = 0; i < 4; i++) { b[10 + i] = (unsigned char)(px >> (24 - 8 * i)); b[14 + i] = (unsigned char)(py >> (24 - 8 * i)); }
   b[18] = (unsigned char)(ancho >> 8); b[19] = (unsigned char)ancho; b[20] = (unsigned char)(alto >> 8); b[21] = (unsigned char)alto;
   if (accion != ARRIBA) { b[22] = 0xff; b[23] = 0xff; }
-#ifdef PRUEBA
-  for (int i = 0; i < 32; i++) printf("%02x", b[i]);
-  printf("\n");
-#else
-  if (canal >= 0 && !canal_roto && send(canal, b, sizeof b, MSG_NOSIGNAL) != (ssize_t)sizeof b) canal_roto = 1; // se reabrirá
-#endif
+  emitir(b, sizeof b);
 }
 static void tocar(int accion, uint64_t id, double x, double y) {
   int i = busca_dedo(id);
@@ -206,70 +211,148 @@ static void por_tecla(int tecla, int abajo) {
 }
 
 // ---------- mira ----------
-#define MIRA_PAUSA_MS 14
-#define MIRA_ZONA_X 0.30
-#define MIRA_ZONA_Y 0.34
+// Cómo se evitan los tirones:
+// - Se envía como mucho un movimiento cada MIRA_CADA_MS, sumando lo que llegó entre medias. Un mouse de juego manda
+//   hasta 1000 avisos por segundo; inyectarlos uno a uno atasca a Android y la cámara avanza a saltos.
+// - El dedo recorre toda la pantalla antes de tener que volver al centro, y si el mouse se detiene aprovecha para volver
+//   en ese momento, cuando no se nota.
+// - Al volver, la pausa dura más que un cuadro del juego y el dedo nuevo lleva otro número: así el juego no confunde la
+//   vuelta con un arrastre hacia atrás. Lo que se mueva el mouse mientras tanto se guarda y se aplica después.
+#define MIRA_CADA_MS 5
+#define MIRA_PAUSA_MS 18
+#define MIRA_ASIENTO_MS 8
+#define MIRA_REPOSO_MS 140
+#define MIRA_REPOSO_LEJOS 0.08
+#define MIRA_MIN_X 0.03
+#define MIRA_MAX_X 0.97
+#define MIRA_MIN_Y 0.05
+#define MIRA_MAX_Y 0.95
+static int64_t mira_enviada;
+static int mira_programada, reposo_programado, mira_vez;
 static unsigned semilla = 12345;
 static double azar(void) { semilla = semilla * 1103515245u + 12345u; return ((semilla >> 16) & 0x7fff) / 32768.0 - 0.5; }
+static uint64_t dedo_mira(void) { return dedo_de(indice_mira, mira_vez); }
 static void empezar_mira(void) {
   if (indice_mira < 0) return;
   Control *m = &controles[indice_mira];
   if (m->activa) return;
-  m->activa = 1;
-  m->ax = m->x + azar() * 0.006; m->ay = m->y + azar() * 0.006; // un punto apenas distinto cada vez
-  tocar(ABAJO, dedo_de(indice_mira, 0), m->ax, m->ay);
+  m->activa = 1; mira_vez = !mira_vez;
+  m->ax = limite(m->x + azar() * 0.006, MIRA_MIN_X, MIRA_MAX_X); m->ay = limite(m->y + azar() * 0.006, MIRA_MIN_Y, MIRA_MAX_Y); // un punto apenas distinto cada vez
+  tocar(ABAJO, dedo_mira(), m->ax, m->ay);
 }
 static void soltar_mira(void) {
   if (indice_mira < 0) return;
   Control *m = &controles[indice_mira];
   if (!m->activa) return;
   m->activa = 0;
-  tocar(ARRIBA, dedo_de(indice_mira, 0), m->ax, m->ay);
+  tocar(ARRIBA, dedo_mira(), m->ax, m->ay);
 }
+static void recentrar(void) { soltar_mira(); recentrando = 1; luego(MIRA_PAUSA_MS, T_MIRA, 0, 0, 0); }
+/** Qué parte de un avance `d` desde `v` cabe sin salirse de [a, b]: de 0 a 1. */
+static double cabe(double v, double d, double a, double b) { return v + d > b ? (d > 0 ? limite((b - v) / d, 0, 1) : 1) : v + d < a ? (d < 0 ? limite((a - v) / d, 0, 1) : 1) : 1; }
 static void enviar_mira(void) {
   if (indice_mira < 0 || !apuntando || !activo || recentrando || (pend_x == 0 && pend_y == 0)) return;
+  int64_t t = ahora();
+  if (t - mira_enviada < MIRA_CADA_MS) { // aún es pronto: saldrá sumado en el siguiente envío
+    if (!mira_programada) { mira_programada = 1; luego((int)(MIRA_CADA_MS - (t - mira_enviada)), T_ENVIO, 0, 0, 0); }
+    return;
+  }
+  mira_enviada = t;
   Control *m = &controles[indice_mira];
   empezar_mira();
   // 1280 cuentas del mouse recorren la pantalla de lado a lado con la sensibilidad al 50 %.
-  m->ax += pend_x / 1280.0 * (m->sx / 50.0);
-  m->ay += pend_y / 1280.0 * ((double)ancho / alto) * (m->sy / 50.0) * (m->invertir ? -1 : 1);
+  double dx = pend_x / 1280.0 * (m->sx / 50.0);
+  double dy = pend_y / 1280.0 * ((double)ancho / alto) * (m->sy / 50.0) * (m->invertir ? -1 : 1);
+  double fx = cabe(m->ax, dx, MIRA_MIN_X, MIRA_MAX_X), fy = cabe(m->ay, dy, MIRA_MIN_Y, MIRA_MAX_Y), f = fx < fy ? fx : fy;
+  m->ax = limite(m->ax + dx * f, MIRA_MIN_X, MIRA_MAX_X); m->ay = limite(m->ay + dy * f, MIRA_MIN_Y, MIRA_MAX_Y);
+  if (f > 0) tocar(MOVER, dedo_mira(), m->ax, m->ay);
+  if (f < 1) { pend_x *= 1 - f; pend_y *= 1 - f; recentrar(); return; } // el resto se aplica después de volver
   pend_x = pend_y = 0;
-  int fuera = m->ax - m->x > MIRA_ZONA_X || m->x - m->ax > MIRA_ZONA_X || m->ay - m->y > MIRA_ZONA_Y || m->y - m->ay > MIRA_ZONA_Y || m->ax < 0.03 || m->ax > 0.97 || m->ay < 0.05 || m->ay > 0.95;
-  if (!fuera) { tocar(MOVER, dedo_de(indice_mira, 0), m->ax, m->ay); return; }
-  // Fin de la zona: llega al borde, se levanta y, tras una pausa mínima, sigue desde el centro.
-  m->ax = limite(m->ax, 0.03, 0.97); m->ay = limite(m->ay, 0.05, 0.95);
-  tocar(MOVER, dedo_de(indice_mira, 0), m->ax, m->ay);
-  soltar_mira();
-  recentrando = 1;
-  luego(MIRA_PAUSA_MS, T_MIRA, 0, 0, 0);
+  if (!reposo_programado) { reposo_programado = 1; luego(MIRA_REPOSO_MS, T_REPOSO, 0, 0, 0); }
+}
+/** El mouse lleva un momento quieto: si el dedo quedó lejos, se devuelve al centro ahora. */
+static void reposo(void) {
+  reposo_programado = 0;
+  if (indice_mira < 0 || !apuntando || !activo || recentrando) return;
+  Control *m = &controles[indice_mira];
+  int falta = (int)(MIRA_REPOSO_MS - (ahora() - mira_enviada));
+  if (falta > 0) { reposo_programado = 1; luego(falta, T_REPOSO, 0, 0, 0); return; }
+  double lx = m->ax - m->x, ly = m->ay - m->y;
+  if (m->activa && lx * lx + ly * ly > MIRA_REPOSO_LEJOS * MIRA_REPOSO_LEJOS) recentrar();
+}
+
+// ---------- cursor propio ----------
+#define CURSOR_CADA_MS 6
+static double cur_x = 0.5, cur_y = 0.5, cur_vel = 50; // posición de 0 a 1
+static int cur_abajo, cur_sucio, cur_programado;
+static int64_t cur_enviado;
+static void contar_cursor(void) { decir("PUNTERO %d %d %d\n", (int)(cur_x * 10000 + 0.5), (int)(cur_y * 10000 + 0.5), !activo || apuntando ? 0 : cur_abajo ? 2 : 1); }
+static void enviar_cursor(int ya) {
+  if (!cur_sucio || !activo || apuntando) return;
+  int64_t t = ahora();
+  if (!ya && t - cur_enviado < CURSOR_CADA_MS) {
+    if (!cur_programado) { cur_programado = 1; luego((int)(CURSOR_CADA_MS - (t - cur_enviado)), T_PUNTERO, 0, 0, 0); }
+    return;
+  }
+  cur_enviado = t; cur_sucio = 0;
+  if (cur_abajo) tocar(MOVER, DEDO_CURSOR, cur_x, cur_y);
+  contar_cursor();
+}
+static void clic_cursor(int abajo) {
+  if (cur_abajo == abajo) return;
+  enviar_cursor(1); // el toque cae justo donde se ve el cursor
+  cur_abajo = abajo;
+  tocar(abajo ? ABAJO : ARRIBA, DEDO_CURSOR, cur_x, cur_y);
+  contar_cursor();
+}
+/** Movimiento del mouse: va a la cámara o al cursor, según el modo. */
+static void mover_raton(int dx, int dy) {
+  if (!activo) return;
+  if (apuntando) { pend_x += dx; pend_y += dy; return; }
+  // Con la velocidad al 50 %, 1280 cuentas recorren el lado largo de la pantalla.
+  double px = (ancho > alto ? ancho : alto) / 1280.0 * (cur_vel / 50.0);
+  cur_x = limite(cur_x + dx * px / ancho, 0, 1); cur_y = limite(cur_y + dy * px / alto, 0, 1); cur_sucio = 1;
+}
+static void enviar_raton(void) { enviar_mira(); enviar_cursor(0); }
+static void desplazar(int direccion) {
+  unsigned char b[21] = {0};
+  int px = (int)(cur_x * (ancho - 1) + 0.5), py = (int)(cur_y * (alto - 1) + 0.5), v = direccion > 0 ? 2048 : -2048; // 2048: un paso de rueda
+  b[0] = 3;
+  for (int i = 0; i < 4; i++) { b[1 + i] = (unsigned char)(px >> (24 - 8 * i)); b[5 + i] = (unsigned char)(py >> (24 - 8 * i)); }
+  b[9] = (unsigned char)(ancho >> 8); b[10] = (unsigned char)ancho; b[11] = (unsigned char)(alto >> 8); b[12] = (unsigned char)alto;
+  b[15] = (unsigned char)((v >> 8) & 0xff); b[16] = (unsigned char)(v & 0xff);
+  emitir(b, sizeof b);
 }
 
 // ---------- estado general ----------
-static void reservar_mouse(int si);
 static void reservas(void);
 static void soltar_todo(void) {
   for (int c = 0; c < ncontroles; c++) { controles[c].viva = 0; controles[c].corriendo = 0; controles[c].pulsado = 0; controles[c].activa = 0; controles[c].lista = 0; controles[c].turno++; }
   while (ndedos > 0) tocar(ARRIBA, dedos[0].id, 0, 0);
-  ntareas = 0; recentrando = 0; pend_x = pend_y = 0;
+  ntareas = 0; recentrando = 0; pend_x = pend_y = 0; mira_programada = reposo_programado = cur_programado = cur_abajo = 0;
   memset(pulsadas, 0, sizeof pulsadas);
 }
 static void poner_mira(int si) {
-  if (si && (indice_mira < 0 || !activo)) si = 0;
+  if (!activo) si = 0; // sin mira en el perfil también vale: apaga el cursor y deja los botones del mouse como teclas
   if (apuntando == si) return;
+  if (si && cur_abajo) { cur_abajo = 0; tocar(ARRIBA, DEDO_CURSOR, 0, 0); } // el dedo del cursor no se queda apoyado
   apuntando = si;
-  reservar_mouse(si);
   if (si) { pend_x = pend_y = 0; empezar_mira(); }
   else { soltar_mira(); for (int c = BTN_MOUSE; c < BTN_MOUSE + 8; c++) { por_tecla(c, 0); pon(c, 0); } }
+  recentrando = 0;
   decir("MIRA %d\n", si);
+  contar_cursor();
 }
 
 /** Una tecla o un botón del mouse. `valor`: 1 pulsada, 0 soltada. */
 static void tecla(int codigo, int valor, int del_mouse) {
   if (codigo <= 0 || codigo >= MAX_TECLA) return;
   if (capturando) { if (valor == 1) { capturando = 0; reservas(); decir("TECLA %d\n", codigo); } return; }
+  // Teclas maestras. Las de activar y mostrar las atiende la app, y valen también con el mapeo en pausa.
+  if (codigo == tecla_mapeo || codigo == tecla_ver) { if (valor == 1) decir("PEDIDO %s\n", codigo == tecla_mapeo ? "MAPEO" : "VER"); return; }
   if (!activo) return;
   if (codigo == tecla_mira) { if (valor == 1 && !esta(codigo)) poner_mira(!apuntando); pon(codigo, valor); return; }
-  if (del_mouse && !apuntando) return;  // con el cursor libre, el mouse es de Android
+  if (del_mouse && !apuntando) { if (codigo == BTN_LEFT) clic_cursor(valor); return; } // con el cursor, el clic es un dedo
   if (valor == esta(codigo)) return;
   pon(codigo, valor);
   por_tecla(codigo, valor);
@@ -278,7 +361,11 @@ static void tecla(int codigo, int valor, int del_mouse) {
 static void rueda(int direccion) {
   int codigo = direccion > 0 ? RUEDA_ARRIBA : RUEDA_ABAJO;
   if (capturando) { capturando = 0; reservas(); decir("TECLA %d\n", codigo); return; }
-  if (!activo || !apuntando) return;
+  // Una maestra también puede ir en la rueda.
+  if (codigo == tecla_mapeo || codigo == tecla_ver) { decir("PEDIDO %s\n", codigo == tecla_mapeo ? "MAPEO" : "VER"); return; }
+  if (!activo) return;
+  if (codigo == tecla_mira) { poner_mira(!apuntando); return; }
+  if (!apuntando) { enviar_cursor(1); desplazar(direccion); return; }
   for (int c = 0; c < ncontroles; c++) if ((controles[c].tipo == TOQUE || controles[c].tipo == MACRO) && controles[c].tecla == codigo && !controles[c].pulsado) { boton(c, 1); luego(50, T_PULSO, c, 0, controles[c].turno); }
 }
 static void correr_tareas(void) {
@@ -288,7 +375,15 @@ static void correr_tareas(void) {
     Tarea x = tareas[i]; tareas[i] = tareas[--ntareas];
     if (x.tipo == T_PALANCA) paso_palanca(&x);
     else if (x.tipo == T_MACRO) paso_macro(&x);
-    else if (x.tipo == T_MIRA) { recentrando = 0; if (apuntando && activo) { empezar_mira(); enviar_mira(); } }
+    else if (x.tipo == T_MIRA) { // paso 0: el dedo vuelve a apoyarse; paso 1: ya asentado, sigue el movimiento
+      if (!recentrando) { /* se canceló */ }
+      else if (!apuntando || !activo) recentrando = 0;
+      else if (x.paso == 0) { empezar_mira(); luego(MIRA_ASIENTO_MS, T_MIRA, 0, 1, 0); }
+      else { recentrando = 0; enviar_mira(); }
+    }
+    else if (x.tipo == T_ENVIO) { mira_programada = 0; enviar_mira(); }
+    else if (x.tipo == T_REPOSO) reposo();
+    else if (x.tipo == T_PUNTERO) { cur_programado = 0; enviar_cursor(0); }
     else if (x.tipo == T_PULSO && controles[x.control].turno == x.turno) boton(x.control, 0);
     i = 0; // una tarea puede haber añadido o quitado otras
   }
@@ -304,11 +399,9 @@ static void activar(int si);
 static Control nuevo[MAX_CONTROLES];
 static int nnuevos, esperados = -1;
 static void aplicar_perfil(void) {
-  int era = apuntando;
   poner_mira(0); soltar_todo();
   memcpy(controles, nuevo, sizeof(Control) * nnuevos); ncontroles = nnuevos; indice_mira = -1;
   for (int c = 0; c < ncontroles; c++) if (controles[c].tipo == MIRA && indice_mira < 0) indice_mira = c;
-  (void)era;
   decir("PERFIL %d\n", ncontroles);
 }
 /** Lee una orden. Devuelve 0 si pide salir. */
@@ -332,7 +425,8 @@ static int orden(char *l) {
   }
   if (sscanf(l, "PERFIL %d", &n[0]) == 1) { nnuevos = 0; esperados = n[0] < 0 ? 0 : n[0] > MAX_CONTROLES ? MAX_CONTROLES : n[0]; if (esperados == 0) { esperados = -1; aplicar_perfil(); } }
   else if (sscanf(l, "PANTALLA %d %d", &n[0], &n[1]) == 2 && n[0] > 0 && n[1] > 0 && n[0] < 20000 && n[1] < 20000) { if (n[0] != ancho || n[1] != alto) { poner_mira(0); soltar_todo(); ancho = n[0]; alto = n[1]; } }
-  else if (sscanf(l, "CURSOR %d", &n[0]) == 1) tecla_mira = n[0];
+  else if (sscanf(l, "MAESTRAS %d %d %d", &n[0], &n[1], &n[2]) == 3) { tecla_mira = n[0]; tecla_mapeo = n[1]; tecla_ver = n[2]; }
+  else if (sscanf(l, "VELOCIDAD %d", &n[0]) == 1) cur_vel = limite(n[0], 5, 300);
   else if (sscanf(l, "ACTIVO %d", &n[0]) == 1) activar(n[0] != 0);
   else if (!strncmp(l, "CAPTURA", 7)) { capturando = 1; reservas(); }
   else if (!strncmp(l, "NOCAPTURA", 9)) { capturando = 0; reservas(); }
@@ -343,17 +437,16 @@ static int orden(char *l) {
 
 #ifdef PRUEBA
 // ======================= modo de prueba =======================
-static void reservar_mouse(int si) { printf("# RESERVA_MOUSE %d\n", si); }
 static void reservas(void) {}
-static void activar(int si) { if (activo == si) return; if (!si) { poner_mira(0); soltar_todo(); } activo = si; printf("# ACTIVO %d\n", si); }
-static void durante(int ms) { int64_t fin = ahora() + ms; while (ahora() < fin) { correr_tareas(); enviar_mira(); usleep(1000); } correr_tareas(); }
+static void activar(int si) { if (activo == si) return; if (!si) { poner_mira(0); soltar_todo(); } activo = si; printf("# ACTIVO %d\n", si); contar_cursor(); }
+static void durante(int ms) { int64_t fin = ahora() + ms; while (ahora() < fin) { correr_tareas(); usleep(500); } correr_tareas(); }
 int main(void) {
   char l[4096]; int a, b;
   setvbuf(stdout, NULL, _IOLBF, 0);
   while (fgets(l, sizeof l, stdin)) {
     if (esperados > 0) { orden(l); continue; }
     if (sscanf(l, "K %d %d", &a, &b) == 2) tecla(a, b, a >= BTN_MOUSE && a < BTN_MOUSE + 8);
-    else if (sscanf(l, "R %d %d", &a, &b) == 2) { if (apuntando) { pend_x += a; pend_y += b; enviar_mira(); } }
+    else if (sscanf(l, "R %d %d", &a, &b) == 2) { mover_raton(a, b); enviar_raton(); }
     else if (sscanf(l, "W %d", &a) == 1) rueda(a);
     else if (sscanf(l, "D %d", &a) == 1) durante(a);
     else if (!orden(l)) break;
@@ -373,16 +466,8 @@ static char llave[128];
 
 static int bit(const unsigned char *b, int n) { return (b[n / 8] >> (n % 8)) & 1; }
 static void reservar(Entrada *e, int si) { if (e->reservado == si) return; if (ioctl(e->fd, EVIOCGRAB, si ? 1 : 0) == 0) e->reservado = si; }
-/** El teclado es del servicio mientras el mapeo está activo (o se espera una tecla); el mouse, solo con la mira. */
-static void reservas(void) {
-  for (int i = 0; i < nentradas; i++) {
-    Entrada *e = &entradas[i];
-    // Un aparato que es teclado y mouse a la vez solo se reserva con la mira: si no, el cursor quedaría congelado.
-    // Mientras se espera una tecla también se reserva el mouse: así el clic que se asigna no toca nada más.
-    reservar(e, e->mouse ? ((apuntando && activo) || capturando) : (activo || capturando));
-  }
-}
-static void reservar_mouse(int si) { (void)si; reservas(); }
+/** Teclado y mouse son del servicio mientras el mapeo está activo o se espera una tecla; si no, de Android. */
+static void reservas(void) { for (int i = 0; i < nentradas; i++) reservar(&entradas[i], activo || capturando); }
 static void avisar_entradas(void) { int t = 0, m = 0; for (int i = 0; i < nentradas; i++) { t += entradas[i].teclado; m += entradas[i].mouse; } decir("ENTRADAS %d %d\n", t, m); }
 static void activar(int si) {
   if (activo == si) return;
@@ -390,14 +475,22 @@ static void activar(int si) {
   activo = si;
   reservas();
   decir("ACTIVO %d\n", si);
+  contar_cursor();
 }
 /** Busca teclados y mouses nuevos en /dev/input. */
+#include <sys/stat.h>
+// Lo que ya se miró y no es teclado ni mouse no se vuelve a abrir: abrir cada dos segundos la pantalla táctil o los
+// sensores del celular puede costar varios milisegundos y se notaría como un tirón.
+static struct { ino_t nodo; time_t cuando; long nano; } descartada[64];
 static void buscar_entradas(void) {
   int cambio = 0;
   for (int n = 0; n < 64 && nentradas < MAX_ENTRADAS; n++) {
     char ruta[40]; snprintf(ruta, sizeof ruta, "/dev/input/event%d", n);
     int ya = 0; for (int i = 0; i < nentradas; i++) if (!strcmp(entradas[i].ruta, ruta)) ya = 1;
     if (ya) continue;
+    struct stat st;
+    if (stat(ruta, &st)) { descartada[n].nodo = 0; continue; }
+    if (descartada[n].nodo == st.st_ino && descartada[n].cuando == st.st_ctim.tv_sec && descartada[n].nano == st.st_ctim.tv_nsec) continue;
     int fd = open(ruta, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) continue;
     unsigned char ev[EV_MAX / 8 + 1] = {0}, teclas[KEY_MAX / 8 + 1] = {0}, rel[REL_MAX / 8 + 1] = {0}, ab[ABS_MAX / 8 + 1] = {0};
@@ -408,7 +501,7 @@ static void buscar_entradas(void) {
     int teclado = bit(teclas, KEY_Q) && bit(teclas, KEY_W) && bit(teclas, KEY_SPACE);
     int mouse = bit(rel, REL_X) && bit(rel, REL_Y) && bit(teclas, BTN_LEFT);
     int tactil = bit(teclas, BTN_TOUCH) || bit(ab, ABS_MT_POSITION_X); // la pantalla del celular no se toca nunca
-    if ((!teclado && !mouse) || tactil) { close(fd); continue; }
+    if ((!teclado && !mouse) || tactil) { close(fd); descartada[n].nodo = st.st_ino; descartada[n].cuando = st.st_ctim.tv_sec; descartada[n].nano = st.st_ctim.tv_nsec; continue; }
     Entrada *e = &entradas[nentradas++]; memset(e, 0, sizeof *e);
     e->fd = fd; e->teclado = teclado; e->mouse = mouse; snprintf(e->ruta, sizeof e->ruta, "%s", ruta);
     cambio = 1;
@@ -434,8 +527,9 @@ static void leer_entrada(int i) {
       if (e->type == EV_KEY) { if (e->value != 2) tecla(e->code, e->value, e->code >= BTN_MOUSE && e->code < BTN_MOUSE + 8); }
       else if (e->type == EV_REL) {
         if (e->code == REL_WHEEL) rueda(e->value);
-        else if (apuntando && activo) { if (e->code == REL_X) pend_x += e->value; else if (e->code == REL_Y) pend_y += e->value; }
-      } else if (e->type == EV_SYN) enviar_mira();
+        else if (e->code == REL_X) mover_raton(e->value, 0);
+        else if (e->code == REL_Y) mover_raton(0, e->value);
+      } else if (e->type == EV_SYN) enviar_raton();
     }
   }
 }
@@ -494,7 +588,7 @@ static void leer_cliente(int i) {
   while ((fin = strchr(l, '\n'))) {
     *fin = 0;
     if (!autorizado[i]) { // lo primero que debe decir la app es la llave que ella misma generó
-      if (!strncmp(l, "LLAVE ", 6) && *llave && !strcmp(l + 6, llave)) { autorizado[i] = 1; decir("HOLA " VERSION "\n"); avisar_entradas(); decir("ACTIVO %d\n", activo); }
+      if (!strncmp(l, "LLAVE ", 6) && *llave && !strcmp(l + 6, llave)) { autorizado[i] = 1; decir("HOLA " VERSION "\n"); avisar_entradas(); decir("ACTIVO %d\n", activo); contar_cursor(); }
       else { cerrar_cliente(i); return; }
     } else if (!orden(l)) { salir = 1; return; }
     l = fin + 1;
@@ -559,7 +653,7 @@ int main(int n, char **arg) {
     else if (p[1].revents & POLLIN) { char tira[512]; if (recv(canal, tira, sizeof tira, MSG_DONTWAIT) == 0) canal_roto = 1; } // lo que cuenta scrcpy-server no hace falta
     // Al leer un aparato puede quitarse de la lista: cada uno se busca por su descriptor.
     for (int i = 0; i < cuantas; i++) if (p[base_entradas + i].revents) for (int k = 0; k < nentradas; k++) if (entradas[k].fd == descriptores[i]) { leer_entrada(k); break; }
-    correr_tareas(); enviar_mira();
+    correr_tareas();
     for (int i = 0; i < MAX_CLIENTES; i++) if (clientes[i] > 0 && p[base_clientes + i].revents) leer_cliente(i);
     if (p[0].revents & POLLIN) {
       int c = accept4(escucha, NULL, NULL, SOCK_CLOEXEC | SOCK_NONBLOCK), puesto = 0;

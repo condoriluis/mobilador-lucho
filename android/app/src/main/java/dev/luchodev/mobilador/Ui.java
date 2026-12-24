@@ -1,6 +1,7 @@
 package dev.luchodev.mobilador;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -99,6 +100,7 @@ final class Ui {
         SeekBar s = new SeekBar(c);
         s.setMax(max - min); s.setProgress(Math.max(0, Math.min(max - min, valor - min)));
         s.setMinimumHeight(dp(c, 44));
+        s.setProgressTintList(ColorStateList.valueOf(ACENTO)); s.setThumbTintList(ColorStateList.valueOf(ACENTO)); s.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF5B646C));
         s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar b, int p, boolean delUsuario) {
                 t.setText(nombre + ": " + (p + min) + unidad);
