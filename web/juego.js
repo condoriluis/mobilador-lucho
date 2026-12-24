@@ -16,7 +16,7 @@ let ultimo = null, perfil = null, tamano = null, caja = { x: 0, y: 0, width: 1, 
 let enPausa = false, vertical = false;
 // porTecla: código → lo que hace. Una misma tecla puede mover varios controles a la vez.
 let porTecla = new Map(), botones = [], palancas = [], mira = null, apuntando = false, miraPendiente = false, cursorAbajo = false, relojGuia = 0;
-let editando = false, borrador = null, indiceBorrador = 0;
+let editando = false, borrador = null, original = null, indiceBorrador = 0;
 const pulsadas = new Set(); // en el orden en que se pulsaron
 
 const tocar = (accion, id, x, y) => window.api.toque(accion, id, x / 100, y / 100);
@@ -36,7 +36,7 @@ function soltarTodo() {
   for (const lista of porTecla.values()) for (const a of lista) a.pulsado = false;
   for (const b of botones) soltarBoton(b);
   for (const p of palancas) soltarPalanca(p);
-  recentrando = 0; soltarMira(); pendX = 0; pendY = 0; reparto = 0; maestraDesde = 0; quiereMira = false;
+  soltarMira(); pendX = 0; pendY = 0; maestraDesde = 0; quiereMira = false;
   if (cursorAbajo) { cursorAbajo = false; document.body.classList.remove('tocando'); tocar(ARRIBA, DEDO_CURSOR, 50, 50); }
   pulsadas.clear();
 }
@@ -231,48 +231,21 @@ function soltarBoton(b) {
 }
 
 // ---------- mira con el mouse ----------
-// La mira es un dedo que se mantiene apoyado y se arrastra con el mouse. Para que no se note:
-//  - recorre toda la pantalla antes de tener que apoyarse de nuevo, y si el mouse se detiene lo hace en ese momento;
-//  - al apoyarse en pleno giro se pone del lado contrario al movimiento, para tener más recorrido por delante;
-//  - entre levantar, apoyar y mover pasa un cuadro del juego cada vez, para que el juego vea los tres pasos;
-//  - lo que se movió el mouse mientras tanto se reparte en los envíos siguientes, sin dar un salto.
-const MIRA_MS = 4, MIRA_REPOSO_MS = 160, MIRA_REPOSO_LEJOS = 14, MIRA_REPARTO = 5;
+// La mira es un dedo que se arrastra con el mouse. Al llegar al borde de la pantalla se levanta y se apoya enseguida en su
+// sitio, sin esperar, y sigue con lo que faltaba: es como lo resuelven los mapeadores que ya funcionan en estos juegos.
+// Con el mouse quieto un rato, el dedo se levanta y ya no se apoya hasta el siguiente movimiento.
+const MIRA_MS = 4, MIRA_REPOSO_MS = 500;
 // Cuántas cuentas del mouse recorren la pantalla con la sensibilidad al 50 %. Fijo: la mira va igual en ventana y a pantalla completa.
 const MIRA_CUENTAS = 1000;
-let pendX = 0, pendY = 0, ultimoEnvio = 0, recentrando = 0, vueltaMira = 0, relojCuadro = 0, reparto = 0;
+let pendX = 0, pendY = 0, ultimoEnvio = 0, relojCuadro = 0;
 const dedoMira = () => mira.id + (mira.otro ? 1 : 0);
-/** Un sitio para apoyar el dedo corrido hacia (dx, dy) desde la mira, sin caer sobre otro control. */
-function apoyoDeMira(dx, dy) {
-  const prop = caja.width / caja.height, derecha = mira.x >= 50;
-  for (const t of [1, 0.66, 0.33]) {
-    const x = mira.x + dx * 14 * t, y = mira.y + dy * 20 * t;
-    if (x < (derecha ? 52 : 4) || x > 94 || y < 10 || y > 88) continue;
-    if (perfil.teclas.some((k) => k.tipo !== 'mira' && Math.hypot((k.x - x) * prop, k.y - y) < 9 + (k.radio || 0))) continue;
-    return [x, y];
-  }
-  return [mira.x, mira.y];
-}
-function empezarMira(dx = 0, dy = 0) {
+function empezarMira() {
   if (!mira || mira.activa) return;
   mira.activa = true; mira.otro = !mira.otro;
-  const [x, y] = dx || dy ? apoyoDeMira(dx, dy) : [mira.x, mira.y];
-  // Un punto apenas distinto cada vez: hay juegos que ignoran un toque idéntico al anterior.
-  mira.px = x + (Math.random() - 0.5) * 0.6; mira.py = y + (Math.random() - 0.5) * 0.6;
+  mira.px = mira.x; mira.py = mira.y;
   tocar(ABAJO, dedoMira(), mira.px, mira.py);
 }
 function soltarMira() { if (mira && mira.activa) { mira.activa = false; tocar(ARRIBA, dedoMira(), mira.px, mira.py); } }
-function recentrar() {
-  soltarMira();
-  const vuelta = recentrando = ++vueltaMira; // si entre tanto se suelta la mira, esta vuelta se abandona
-  setTimeout(() => {
-    if (recentrando !== vuelta) return;
-    if (apuntando && !enPausa) {
-      const h = Math.abs(pendX), v = Math.abs(pendY), giro = mira.invertir ? -1 : 1;
-      empezarMira(h > 2 && h > v * 0.4 ? -Math.sign(pendX) : 0, v > 2 && v > h * 0.4 ? -Math.sign(pendY) * giro : 0);
-    }
-    setTimeout(() => { if (recentrando === vuelta) { recentrando = 0; reparto = MIRA_REPARTO; enviarMira(); } }, cuadroMs());
-  }, cuadroMs());
-}
 /** Qué parte de un avance `d` desde `v` cabe entre `a` y `b`, de 0 a 1. */
 const cabe = (v, d, a, b) => Math.max(0, d > 0 && v + d > b ? (b - v) / d : d < 0 && v + d < a ? (a - v) / d : 1);
 function enviarMira() {
@@ -287,18 +260,19 @@ function enviarMira() {
     tiro.fx = Math.min(98, Math.max(2, tiro.fx + dx)); tiro.fy = Math.min(96, Math.max(4, tiro.fy + dy));
     return tocar(MOVER, tiro.id, tiro.fx, tiro.fy);
   }
-  if (recentrando) return;
   ultimoEnvio = performance.now();
-  empezarMira();
-  const parte = reparto > 1 ? 1 / reparto : 1, x = pendX * parte, y = pendY * parte;
-  if (reparto) reparto--;
-  const [dx, dy] = paso(x, y);
-  const f = Math.min(cabe(mira.px, dx, 3, 97), cabe(mira.py, dy, 5, 95));
-  mira.px = Math.min(97, Math.max(3, mira.px + dx * f)); mira.py = Math.min(95, Math.max(5, mira.py + dy * f));
-  if (f > 0) tocar(MOVER, dedoMira(), mira.px, mira.py);
-  pendX -= x * f; pendY -= y * f;
-  if (parte === 1 && f === 1) { pendX = 0; pendY = 0; }
-  if (f < 1) recentrar(); // lo que falta se aplica después de volver
+  let [dx, dy] = paso(pendX, pendY);
+  pendX = 0; pendY = 0;
+  // Casi siempre basta una vuelta; si el movimiento no cabe hasta el borde, se apoya de nuevo y sigue con el resto.
+  for (let vuelta = 0; vuelta < 4; vuelta++) {
+    empezarMira();
+    const f = Math.min(cabe(mira.px, dx, 3, 97), cabe(mira.py, dy, 5, 95));
+    mira.px = Math.min(97, Math.max(3, mira.px + dx * f)); mira.py = Math.min(95, Math.max(5, mira.py + dy * f));
+    if (f > 0) tocar(MOVER, dedoMira(), mira.px, mira.py);
+    if (f >= 1) return;
+    dx *= 1 - f; dy *= 1 - f;
+    soltarMira();
+  }
 }
 /** Suma el movimiento del mouse y lo envía, como mucho, cada pocos milisegundos. */
 function moverMira(dx, dy) {
@@ -309,9 +283,8 @@ function moverMira(dx, dy) {
 /** Cada cuadro se envía lo que haya quedado sin salir, para que el final de cada giro no se pierda. */
 function cuadroMira() {
   enviarMira();
-  const quieta = mira && mira.activa && !recentrando && !pendX && !pendY && performance.now() - ultimoEnvio > MIRA_REPOSO_MS;
   // Disparando no se levanta el dedo: podría cortar la ráfaga.
-  if (quieta && apuntando && Math.hypot(mira.px - mira.x, mira.py - mira.y) > MIRA_REPOSO_LEJOS && !botones.some((b) => b.pulsado)) recentrar();
+  if (mira && mira.activa && performance.now() - ultimoEnvio > MIRA_REPOSO_MS && !botones.some((b) => b.pulsado)) soltarMira();
   relojCuadro = apuntando ? requestAnimationFrame(cuadroMira) : 0;
 }
 
@@ -338,7 +311,7 @@ function acomodarPanel() {
   // Los que tienen ajustes los muestran en lugar de la lista; un clic en un sitio vacío, o la flecha, vuelve a ella.
   const k = borrador && borrador.teclas[editor.sel], ajustes = !!k && editor.verAjustes && !['toque', 'libre'].includes(k.tipo);
   lateral.classList.toggle('ajustes', ajustes);
-  document.getElementById('titulo-panel').textContent = ajustes ? CONTROLES.find((c) => c[0] === k.tipo)[1] : 'Controles';
+  document.getElementById('titulo-panel').textContent = ajustes ? CONTROLES.find((c) => c[0] === k.tipo)[1] : 'Editor de controles';
   lateral.classList.toggle('arrastrando', !!editor.arrastre && !anchoPanel);
 }
 const editor = new EditorTeclas({ alPintar: acomodarPanel, leer: () => borrador, escribir: (nuevo) => { borrador = nuevo; editor.pintar(); },
@@ -351,6 +324,7 @@ function editar() {
   soltarTodo();
   editando = true;
   borrador = structuredClone(perfil); indiceBorrador = ultimo.indice; // se guardará en este perfil, aunque el panel elija otro
+  original = structuredClone(perfil); pintarPerfiles(ultimo.perfiles || [perfil.nombre]);
   document.body.classList.add('editando');
   lateral.hidden = false; flotante.hidden = true;
   window.api.pedir('editor', true);
@@ -416,10 +390,26 @@ const finArrastre = (e) => {
 paleta.addEventListener('pointerup', finArrastre);
 paleta.addEventListener('pointercancel', finArrastre);
 
+const listaPerfiles = document.getElementById('perfiles');
+function pintarPerfiles(nombres) {
+  listaPerfiles.replaceChildren(...nombres.map((n, i) => { const o = document.createElement('option'); o.value = i; o.textContent = n; o.selected = i === indiceBorrador; return o; }));
+}
+/** Pasa a otro perfil sin salir del editor. Lo que llevabas en este se guarda antes. */
+async function cambiarPerfil(cual) {
+  await window.api.pedir('guardarPerfil', { indice: indiceBorrador, perfil: borrador });
+  const r = await window.api.pedir('perfilVivo', cual);
+  if (!editando || !r || r.error) return;
+  borrador = structuredClone(r.dato.perfil); indiceBorrador = r.dato.indice; original = structuredClone(borrador);
+  Object.assign(editor, { sel: -1, escucha: '', nuevo: -1, aviso: '' });
+  pintarPerfiles(r.dato.perfiles); editor.pintar();
+}
+listaPerfiles.addEventListener('change', () => cambiarPerfil(Number(listaPerfiles.value)));
 lateral.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-b]');
   if (!b) return;
   const orden = b.dataset.b;
+  if (orden === 'nuevo') cambiarPerfil('nuevo');
+  if (orden === 'reiniciar') { borrador = structuredClone(original); Object.assign(editor, { sel: -1, escucha: '', nuevo: -1, aviso: '' }); editor.pintar(); }
   if (orden === 'lista') { editor.escucha = ''; editor.sel = -1; editor.pintar(); }
   if (orden === 'lado') lateral.classList.toggle('izquierda');
   if (orden === 'guardar') dejarDeEditar(true);
@@ -438,6 +428,8 @@ function activarMira() {
     cambiando = 0;
     if (!quiereMira) return;
     // Recién soltado, el sistema puede negarse un momento: se insiste antes de pedir ayuda.
+    // El sistema solo captura el mouse tras un gesto reciente, y Alt no cuenta como tal: el programa puede darlo por hecho.
+    if (intentosMira === 0) { intentosMira = 1; window.api.pedir('gesto'); return; }
     if (intentosMira++ < 15) { setTimeout(aplicarMira, 60); return; }
     intentosMira = 0; quiereMira = false; miraPendiente = true; decir('Haz clic en el juego para activar la mira', 4000);
   };
@@ -476,6 +468,7 @@ function aplicarMira() {
   setTimeout(() => { if (cambiando === este) { cambiando = 0; aplicarMira(); } }, 600); // por si el sistema no contesta
   if (quiereMira) activarMira(); else document.exitPointerLock();
 }
+window.addEventListener('gesto', aplicarMira);
 /** Un pulso breve, para lo que no se mantiene pulsado (la rueda del mouse). */
 function pulso(codigo) {
   if (!porTecla.has(codigo)) return;
@@ -536,27 +529,26 @@ window.addEventListener('mouseup', (e) => {
   if (apuntando || e.button !== 0) { boton(`Mouse${e.button}`, false); return; }
   if (cursorAbajo && e.button === 0) { const [x, y] = enVideo(e); cursorAbajo = false; document.body.classList.remove('tocando'); tocar(ARRIBA, DEDO_CURSOR, x, y); }
 });
-// `mousemove` manda: trae todo el movimiento, pero uno por cuadro de esta ventana. `pointerrawupdate` llega antes y da más
-// suavidad, pero no siempre llega. Se usa solo como adelanto y después de comprobar varias veces seguidas que suma lo mismo;
-// cada `mousemove` corrige la cuenta, así que nunca se pierde ni se duplica nada.
-let crudoX = 0, crudoY = 0, dadoX = 0, dadoY = 0, aciertos = 0;
-window.addEventListener('pointerrawupdate', (e) => {
-  if (editando || !apuntando) return;
-  crudoX += e.movementX; crudoY += e.movementY;
-  if (aciertos < 8) return;
-  dadoX += e.movementX; dadoY += e.movementY;
-  moverMira(e.movementX, e.movementY);
-});
-function movimientoSeguro(e) {
-  const igual = Math.abs(crudoX - e.movementX) <= 1 && Math.abs(crudoY - e.movementY) <= 1;
-  if (e.movementX || e.movementY) aciertos = igual ? Math.min(aciertos + 1, 100) : 0;
-  const dx = e.movementX - dadoX, dy = e.movementY - dadoY;
-  crudoX = crudoY = dadoX = dadoY = 0;
-  if (dx || dy) moverMira(dx, dy);
+// El movimiento llega directo de Windows, a ritmo constante (ver electron/raton.js). El `mousemove` de la ventana, uno por
+// cuadro, queda de reserva: si Windows no entrega nada mientras la ventana sí ve movimiento, se vuelve a él.
+let directo = false, sinNoticias = 0, guardadoX = 0, guardadoY = 0;
+function alRatonDirecto(m) {
+  if ('listo' in m) { directo = m.listo; sinNoticias = 0; guardadoX = guardadoY = 0; return; }
+  if (!directo || !apuntando || editando) return;
+  sinNoticias = 0; guardadoX = guardadoY = 0;
+  moverMira(m.dx, m.dy);
+}
+function movimientoDeVentana(e) {
+  if (!directo) return moverMira(e.movementX, e.movementY);
+  if (!e.movementX && !e.movementY) return;
+  guardadoX += e.movementX; guardadoY += e.movementY;
+  if (++sinNoticias < 8) return;
+  directo = false; // no llega nada: se usa este, sin perder lo que ya se movió
+  moverMira(guardadoX, guardadoY);
 }
 window.addEventListener('mousemove', (e) => {
   if (editando) return;
-  if (apuntando) return movimientoSeguro(e);
+  if (apuntando) return movimientoDeVentana(e);
   if (cursorAbajo) { const [x, y] = enVideo(e); tocar(MOVER, DEDO_CURSOR, x, y); }
 });
 window.addEventListener('contextmenu', (e) => { if (!editando) e.preventDefault(); });
@@ -570,17 +562,18 @@ document.addEventListener('pointerlockchange', () => {
   if (apuntando) {
     // Si se activó con el clic izquierdo aún pulsado, ese dedo se levanta: ya no es un toque directo.
     if (cursorAbajo) { cursorAbajo = false; document.body.classList.remove('tocando'); tocar(ARRIBA, DEDO_CURSOR, 50, 50); }
-    escGlobal(porTecla.has('Escape'));
-    if (perfil) decir(`${nombreTecla(perfil.cursor)} muestra el cursor`, 2500); pendX = 0; pendY = 0; empezarMira(); if (!relojCuadro) relojCuadro = requestAnimationFrame(cuadroMira); return;
+    escGlobal(porTecla.has('Escape')); window.api.pedir('ratonDirecto', true);
+    if (perfil) decir(`${nombreTecla(perfil.cursor)} muestra el cursor`, 2500); pendX = 0; pendY = 0; ultimoEnvio = performance.now(); if (!relojCuadro) relojCuadro = requestAnimationFrame(cuadroMira); return;
   }
-  escGlobal(false);
-  recentrando = 0; soltarMira();
+  escGlobal(false); directo = false; window.api.pedir('ratonDirecto', false);
+  soltarMira();
   for (const c of ['Mouse0', 'Mouse1', 'Mouse2', 'Mouse3', 'Mouse4']) boton(c, false);
   if (perfil && !editando) decir(`${nombreTecla(perfil.cursor)} vuelve a la mira`, 2500);
 });
 window.addEventListener('blur', soltarTodo);
 window.addEventListener('resize', encajar);
 window.api.alJuego((dato) => {
+  if (dato.raton) return alRatonDirecto(dato.raton);
   if (dato.datos) return pintarDatos(dato.datos);
   if (dato.tecla) { if (apuntando && !enPausa) pulso(dato.tecla); return; }
   if (!('pausa' in dato)) return montar(dato);

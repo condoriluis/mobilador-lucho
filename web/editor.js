@@ -182,7 +182,7 @@ class EditorTeclas {
   htmlPanel(p) {
     const k = p.teclas[this.sel];
     if (!k) return '';
-    const captar = (campo, titulo) => `<button type="button" class="boton capta" data-e="escucha" data-v="${campo}" data-t="${titulo}" aria-pressed="${this.escucha === campo}">${titulo}: ${this.escucha === campo ? 'pulsa una tecla…' : escaparHtml(nombreTecla(campo === 'cursor' ? p.cursor : k[campo]))}</button>`;
+    const captar = (campo, titulo) => `<button type="button" class="boton capta" data-e="escucha" data-v="${campo}" data-t="${titulo}" aria-pressed="${this.escucha === campo}">${titulo}: ${this.escucha === campo ? 'pulsa una tecla…' : escaparHtml(campo === 'cursor' ? nombreTecla(p.cursor) : k[campo] ? nombreTecla(k[campo]) : '+')}</button>`;
     const rango = (campo, titulo, min, max, paso, u) => `<div class="nombre">${titulo}</div><div class="rango"><input type="range" aria-label="${titulo}" min="${min}" max="${max}" step="${paso}" value="${k[campo]}" data-c="${campo}" data-u="${u}"><output>${k[campo]}${u}</output></div>`;
     const sw = (campo, titulo) => `<div class="fila suelta"><div class="nombre">${titulo}</div><button type="button" class="sw" role="switch" aria-checked="${k[campo] === true}" aria-label="${titulo}" data-e="${campo}"><span></span></button></div>`;
     const mias = [k.tecla, ...(LADOS[k.tipo] || []).map((c) => k[c])].filter(Boolean);

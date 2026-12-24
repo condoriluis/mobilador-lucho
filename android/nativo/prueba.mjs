@@ -68,7 +68,7 @@ prueba('la mira sigue al mouse', () => {
   const l = ['ACTIVO 1', ...MIRA]; for (let i = 0; i < 20; i++) l.push('R 8 2', 'D 6'); l.push('D 20');
   const r = correr(l), m = deLaMira(r);
   assert.ok(r.avisos.includes('MIRA 1'));
-  assert.equal(m[0].a, 'v'); assert.ok(Math.abs(m[0].x - 1536) < 10 && Math.abs(m[0].y - 432) < 10);
+  assert.equal(m[0].a, 'v'); assert.ok(m[0].x === 1536 && m[0].y === 432);
   assert.ok(Math.abs(giro(m) - 300) < 6, `160 cuentas son 300 px con 50 %: ${giro(m)}`);
   for (let i = 1; i < m.length; i++) assert.ok(m[i].x >= m[i - 1].x, 'nunca retrocede');
 });
@@ -88,10 +88,12 @@ prueba('girar mucho a izquierda y derecha: vuelve al centro sin perder movimient
     const vueltas = m.filter((t) => t.a === '^').length; assert.ok(vueltas >= 2 && vueltas <= 9, `vueltas ${vueltas}`);
   }
 });
-prueba('con el mouse quieto, el dedo vuelve al centro; si está cerca, no hace nada', () => {
-  const lejos = deLaMira(correr(['ACTIVO 1', ...MIRA, 'R 300 0', 'D 300', 'NOCAPTURA']));
-  assert.ok(lejos.some((t, i) => t.a === '^' && lejos[i + 1]?.a === 'v' && Math.abs(lejos[i + 1].x - 1536) < 10));
-  assert.equal(deLaMira(correr(['ACTIVO 1', ...MIRA, 'R 20 0', 'D 260'])).filter((t) => t.a === 'v').length, 1);
+prueba('con el mouse quieto un rato, el dedo se levanta; al moverlo, vuelve a apoyarse y sigue', () => {
+  const m = deLaMira(correr(['ACTIVO 1', ...MIRA, 'R 100 0', 'D 600', 'NOCAPTURA', 'R 40 0', 'D 20'])); assert.equal(m.map((t) => t.a).join(''), 'v~^v~^');
+  assert.equal(m[3].x, 1536); assert.equal(giro(m), 263, '140 cuentas'); assert.equal(deLaMira(correr(['ACTIVO 1', ...MIRA, 'R 20 0', 'D 260'])).filter((t) => t.a === 'v').length, 1);
+});
+prueba('en el borde se levanta y se apoya sin espera: ni un hueco', () => {
+  const m = deLaMira(correr(['ACTIVO 1', ...MIRA, 'R 900 0'])); assert.equal(m.map((t) => t.a).join(''), 'v~^v~^v~^'.slice(0, m.length)); assert.ok(Math.abs(giro(m) - 1688) < 4, String(giro(m)));
 });
 prueba('el cursor es un dedo: toca donde está, arrastra y se ve en la app', () => {
   const r = correr(['ACTIVO 1', 'R 128 0', 'D 10', `K ${CLIC} 1`, 'D 10', 'R 64 32', 'D 10', `K ${CLIC} 0`]);

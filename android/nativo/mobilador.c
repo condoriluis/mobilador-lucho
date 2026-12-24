@@ -32,7 +32,7 @@
 #include <arpa/inet.h>
 #include <linux/input.h>
 
-#define VERSION "4"             // súbela si cambian las órdenes: la app pide activar de nuevo un servicio viejo
+#define VERSION "5"             // súbela si cambian las órdenes: la app pide activar de nuevo un servicio viejo
 #ifndef APP_PROCESS
 #define APP_PROCESS "/system/bin/app_process"
 #endif
@@ -54,7 +54,7 @@
 #define MOVER 2
 
 enum { TOQUE = 1, PALANCA, MIRA, MACRO };
-enum { T_PALANCA = 1, T_MACRO, T_MIRA, T_PULSO, T_ENVIO, T_REPOSO, T_PUNTERO, T_SALIDA };
+enum { T_PALANCA = 1, T_MACRO, T_PULSO, T_ENVIO, T_REPOSO, T_PUNTERO, T_SALIDA };
 #define CUADRO_MS 24          // un cuadro del juego, con margen para los que van a 45 o 60 FPS
 #define MAESTRA_MS 300
 #define DEDO_CURSOR 1         // los de los controles empiezan en 40
@@ -82,7 +82,7 @@ static unsigned char pulsadas[MAX_TECLA / 8 + 1];
 static unsigned orden_de[MAX_TECLA], ordenes; // cuál se pulsó después
 static int ancho = 2400, alto = 1080;   // pantalla tal como está girada
 static int tecla_mira = KEY_CAPSLOCK, tecla_mapeo, tecla_ver; // teclas maestras (0: ninguna)
-static int activo, apuntando, capturando, recentrando;
+static int activo, apuntando, capturando;
 static double pend_x, pend_y;
 static int canal = -1, canal_roto;      // canal de control de scrcpy-server
 static volatile sig_atomic_t salir;
@@ -231,45 +231,27 @@ static void por_tecla(int tecla, int abajo) {
 }
 
 // ---------- mira ----------
-// Cómo se evitan los tirones:
-// - Se envía como mucho un movimiento cada MIRA_CADA_MS, sumando lo que llegó entre medias. Un mouse de juego manda
-//   hasta 1000 avisos por segundo; inyectarlos uno a uno atasca a Android y la cámara avanza a saltos.
-// - El dedo recorre toda la pantalla antes de tener que volver al centro, y si el mouse se detiene aprovecha para volver
-//   en ese momento, cuando no se nota.
-// - Al volver, la pausa dura más que un cuadro del juego y el dedo nuevo lleva otro número: así el juego no confunde la
-//   vuelta con un arrastre hacia atrás. Lo que se mueva el mouse mientras tanto se guarda y se aplica después.
-#define MIRA_CADA_MS 7        // unos 140 por segundo, como una pantalla táctil: más solo le quita cuadros al juego
-#define MIRA_PAUSA_MS 20
-#define MIRA_ASIENTO_MS 20
-#define MIRA_REPARTO 5         // en cuántos envíos se reparte lo que se movió el mouse durante la vuelta
-#define MIRA_REPOSO_MS 160
-#define MIRA_REPOSO_LEJOS 0.14
+// La mira es un dedo que se arrastra con el mouse. Al llegar al borde se levanta y se apoya enseguida en su sitio, sin
+// esperar, y sigue con lo que faltaba. Con el mouse quieto un rato se levanta, y ya no se apoya hasta el siguiente movimiento.
+// Se envía como mucho un movimiento cada MIRA_CADA_MS, sumando lo que llegó entre medias: unos 140 por segundo, como una
+// pantalla táctil. Más solo le quita cuadros al juego.
+#define MIRA_CADA_MS 7
+#define MIRA_REPOSO_MS 500
 #define MIRA_MIN_X 0.03
 #define MIRA_MAX_X 0.97
 #define MIRA_MIN_Y 0.05
 #define MIRA_MAX_Y 0.95
 static int64_t mira_enviada;
-static int mira_programada, reposo_programado, mira_vez, reparto;
-static unsigned semilla = 12345;
-static double azar(void) { semilla = semilla * 1103515245u + 12345u; return ((semilla >> 16) & 0x7fff) / 32768.0 - 0.5; }
+static int mira_programada, reposo_programado, mira_vez;
 static uint64_t dedo_mira(void) { return dedo_de(indice_mira, mira_vez); }
-/** Apoya el dedo de la mira; con dirección, corrido hacia ella para tener más recorrido, sin caer sobre otro control. */
-static void apoyar_mira(int sx, int sy) {
+static void empezar_mira(void) {
   if (indice_mira < 0) return;
   Control *m = &controles[indice_mira];
   if (m->activa) return;
-  double x = m->x, y = m->y, prop = (double)ancho / alto;
-  static const double PARTES[] = { 1, 0.66, 0.33 };
-  for (int i = 0; (sx || sy) && i < 3; i++) {
-    double nx = m->x + sx * 0.14 * PARTES[i], ny = m->y + sy * 0.20 * PARTES[i]; int libre = nx >= (m->x >= 0.5 ? 0.52 : 0.04) && nx <= 0.94 && ny >= 0.10 && ny <= 0.88;
-    for (int c = 0; c < ncontroles && libre; c++) if (c != indice_mira) { double lx = (controles[c].x - nx) * prop, ly = controles[c].y - ny, d = 0.09 + controles[c].radio; if (lx * lx + ly * ly < d * d) libre = 0; }
-    if (libre) { x = nx; y = ny; break; }
-  }
   m->activa = 1; mira_vez = !mira_vez;
-  m->ax = limite(x + azar() * 0.006, MIRA_MIN_X, MIRA_MAX_X); m->ay = limite(y + azar() * 0.006, MIRA_MIN_Y, MIRA_MAX_Y); // un punto apenas distinto cada vez
+  m->ax = limite(m->x, MIRA_MIN_X, MIRA_MAX_X); m->ay = limite(m->y, MIRA_MIN_Y, MIRA_MAX_Y);
   tocar(ABAJO, dedo_mira(), m->ax, m->ay);
 }
-static void empezar_mira(void) { apoyar_mira(0, 0); }
 static void soltar_mira(void) {
   if (indice_mira < 0) return;
   Control *m = &controles[indice_mira];
@@ -277,11 +259,10 @@ static void soltar_mira(void) {
   m->activa = 0;
   tocar(ARRIBA, dedo_mira(), m->ax, m->ay);
 }
-static void recentrar(void) { soltar_mira(); recentrando = 1; luego(MIRA_PAUSA_MS, T_MIRA, 0, 0, 0); }
 /** Qué parte de un avance `d` desde `v` cabe sin salirse de [a, b]: de 0 a 1. */
 static double cabe(double v, double d, double a, double b) { return v + d > b ? (d > 0 ? limite((b - v) / d, 0, 1) : 1) : v + d < a ? (d < 0 ? limite((a - v) / d, 0, 1) : 1) : 1; }
 static void enviar_mira(void) {
-  if (indice_mira < 0 || !apuntando || !activo || recentrando || (pend_x == 0 && pend_y == 0)) return;
+  if (indice_mira < 0 || !apuntando || !activo || (pend_x == 0 && pend_y == 0)) return;
   int64_t t = ahora();
   if (t - mira_enviada < MIRA_CADA_MS) { // aún es pronto: saldrá sumado en el siguiente envío
     if (!mira_programada) { mira_programada = 1; luego((int)(MIRA_CADA_MS - (t - mira_enviada)), T_ENVIO, 0, 0, 0); }
@@ -289,30 +270,28 @@ static void enviar_mira(void) {
   }
   mira_enviada = t;
   Control *m = &controles[indice_mira];
-  empezar_mira();
   // 1280 cuentas del mouse recorren la pantalla de lado a lado con la sensibilidad al 50 %.
-  double parte = reparto > 1 ? 1.0 / reparto : 1, mx = pend_x * parte, my = pend_y * parte;
-  if (reparto) reparto--;
-  double dx = mx / 1280.0 * (m->sx / 50.0);
-  double dy = my / 1280.0 * ((double)ancho / alto) * (m->sy / 50.0) * (m->invertir ? -1 : 1);
-  double fx = cabe(m->ax, dx, MIRA_MIN_X, MIRA_MAX_X), fy = cabe(m->ay, dy, MIRA_MIN_Y, MIRA_MAX_Y), f = fx < fy ? fx : fy;
-  m->ax = limite(m->ax + dx * f, MIRA_MIN_X, MIRA_MAX_X); m->ay = limite(m->ay + dy * f, MIRA_MIN_Y, MIRA_MAX_Y);
-  if (f > 0) tocar(MOVER, dedo_mira(), m->ax, m->ay);
-  if (parte == 1 && f == 1) pend_x = pend_y = 0; else { pend_x -= mx * f; pend_y -= my * f; }
-  if (f < 1) { recentrar(); return; } // el resto se aplica después de volver
-  if (parte < 1 && !mira_programada) { mira_programada = 1; luego(MIRA_CADA_MS, T_ENVIO, 0, 0, 0); }
+  double dx = pend_x / 1280.0 * (m->sx / 50.0), dy = pend_y / 1280.0 * ((double)ancho / alto) * (m->sy / 50.0) * (m->invertir ? -1 : 1);
+  pend_x = pend_y = 0;
+  for (int vuelta = 0; vuelta < 4; vuelta++) { // casi siempre basta una; si no cabe hasta el borde, se apoya de nuevo y sigue
+    empezar_mira();
+    double fx = cabe(m->ax, dx, MIRA_MIN_X, MIRA_MAX_X), fy = cabe(m->ay, dy, MIRA_MIN_Y, MIRA_MAX_Y), f = fx < fy ? fx : fy;
+    m->ax = limite(m->ax + dx * f, MIRA_MIN_X, MIRA_MAX_X); m->ay = limite(m->ay + dy * f, MIRA_MIN_Y, MIRA_MAX_Y);
+    if (f > 0) tocar(MOVER, dedo_mira(), m->ax, m->ay);
+    if (f >= 1) break;
+    dx *= 1 - f; dy *= 1 - f;
+    soltar_mira();
+  }
   if (!reposo_programado) { reposo_programado = 1; luego(MIRA_REPOSO_MS, T_REPOSO, 0, 0, 0); }
 }
-/** El mouse lleva un momento quieto: si el dedo quedó lejos, se devuelve al centro ahora. */
+/** El mouse lleva un rato quieto: se levanta el dedo. */
 static void reposo(void) {
   reposo_programado = 0;
-  if (indice_mira < 0 || !apuntando || !activo || recentrando) return;
-  Control *m = &controles[indice_mira];
+  if (indice_mira < 0 || !apuntando || !activo) return;
   int falta = (int)(MIRA_REPOSO_MS - (ahora() - mira_enviada));
   if (falta > 0) { reposo_programado = 1; luego(falta, T_REPOSO, 0, 0, 0); return; }
   for (int c = 0; c < ncontroles; c++) if (controles[c].pulsado) { reposo_programado = 1; luego(MIRA_REPOSO_MS, T_REPOSO, 0, 0, 0); return; } // disparando no se levanta
-  double lx = m->ax - m->x, ly = m->ay - m->y;
-  if (m->activa && lx * lx + ly * ly > MIRA_REPOSO_LEJOS * MIRA_REPOSO_LEJOS) recentrar();
+  soltar_mira();
 }
 
 // ---------- cursor propio ----------
@@ -363,7 +342,7 @@ static void reservas(void);
 static void soltar_todo(void) {
   for (int c = 0; c < ncontroles; c++) { controles[c].viva = 0; controles[c].corriendo = 0; controles[c].pulsado = 0; controles[c].activa = 0; controles[c].lista = 0; controles[c].saliendo = 0; controles[c].turno++; }
   while (ndedos > 0) tocar(ARRIBA, dedos[0].id, 0, 0);
-  ntareas = 0; recentrando = 0; pend_x = pend_y = 0; mira_programada = reposo_programado = cur_programado = cur_abajo = reparto = 0;
+  ntareas = 0; pend_x = pend_y = 0; mira_programada = reposo_programado = cur_programado = cur_abajo = 0;
   memset(pulsadas, 0, sizeof pulsadas);
 }
 static void poner_mira(int si) {
@@ -371,9 +350,9 @@ static void poner_mira(int si) {
   if (apuntando == si) return;
   if (si && cur_abajo) { cur_abajo = 0; tocar(ARRIBA, DEDO_CURSOR, 0, 0); } // el dedo del cursor no se queda apoyado
   apuntando = si;
-  if (si) { pend_x = pend_y = 0; empezar_mira(); }
+  if (si) pend_x = pend_y = 0;
   else { soltar_mira(); for (int c = BTN_MOUSE; c < BTN_MOUSE + 8; c++) { por_tecla(c, 0); pon(c, 0); } }
-  recentrando = 0;
+ 
   decir("MIRA %d\n", si);
   contar_cursor();
 }
@@ -419,15 +398,6 @@ static void correr_tareas(void) {
     if (x.tipo == T_PALANCA) paso_palanca(&x);
     else if (x.tipo == T_SALIDA) { if (controles[x.control].saliendo == x.turno) soltar_palanca(x.control); }
     else if (x.tipo == T_MACRO) paso_macro(&x);
-    else if (x.tipo == T_MIRA) { // paso 0: el dedo vuelve a apoyarse; paso 1: ya asentado, sigue el movimiento
-      if (!recentrando) { /* se canceló */ }
-      else if (!apuntando || !activo) recentrando = 0;
-      else if (x.paso == 0) {
-        double h = pend_x < 0 ? -pend_x : pend_x, v = pend_y < 0 ? -pend_y : pend_y; int inv = indice_mira >= 0 && controles[indice_mira].invertir ? -1 : 1;
-        apoyar_mira(h > 2 && h > v * 0.4 ? (pend_x > 0 ? -1 : 1) : 0, v > 2 && v > h * 0.4 ? (pend_y > 0 ? -1 : 1) * inv : 0);
-        luego(MIRA_ASIENTO_MS, T_MIRA, 0, 1, 0); }
-      else { recentrando = 0; reparto = MIRA_REPARTO; enviar_mira(); }
-    }
     else if (x.tipo == T_ENVIO) { mira_programada = 0; enviar_mira(); }
     else if (x.tipo == T_REPOSO) reposo();
     else if (x.tipo == T_PUNTERO) { cur_programado = 0; enviar_cursor(0); }

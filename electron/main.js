@@ -1,6 +1,6 @@
 'use strict';
 // Mobilador USB, de luchodev: panel de control para jugar en la PC los juegos de un celular Android. Usa scrcpy y ADB por dentro.
-const { app, BrowserWindow, ipcMain, shell, Menu, screen, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, utilityProcess, Menu, screen, globalShortcut } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn, execFile } = require('node:child_process');
@@ -261,6 +261,22 @@ function cerrarVideo() {
   });
 }
 
+/**
+ * El mouse leído directamente de Windows, en su propio proceso (ver raton.js). Solo está encendido mientras se apunta.
+ * Si no arranca o se cae, la capa sigue con el movimiento normal de la ventana.
+ */
+let raton = null;
+function ratonDirecto(si) {
+  if (process.platform !== 'win32' || (!si && !raton)) return;
+  if (!raton) {
+    try { raton = utilityProcess.fork(path.join(__dirname, 'raton.js'), [], { serviceName: 'Mobilador USB (raton)' }); } catch { return; }
+    const este = raton;
+    raton.on('message', (m) => { if (capa && !capa.isDestroyed() && !enPausa) capa.webContents.send('juego', { raton: m }); });
+    raton.on('exit', () => { if (raton === este) raton = null; if (capa && !capa.isDestroyed()) capa.webContents.send('juego', { raton: { listo: false } }); });
+  }
+  raton.postMessage({ activo: si });
+}
+
 /** FPS, ping, temperatura y batería para la capa del juego. Los FPS también le sirven para acompasar los toques. */
 function avisarDatos() {
   if (!capa || capa.isDestroyed() || enPausa) return;
@@ -269,7 +285,7 @@ function avisarDatos() {
 }
 function avisarCapa() {
   if (!capa || capa.isDestroyed()) return;
-  capa.webContents.send('juego', { tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], indice: ajustes.perfil, verTeclas: ajustes.verTeclas,
+  capa.webContents.send('juego', { tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], indice: ajustes.perfil, perfiles: ajustes.perfiles.map((p) => p.nombre), verTeclas: ajustes.verTeclas,
     marco: sesion.caja && !sesion.caja.completa ? MARCO : 0, panel: panelPuesto, opacidad: ajustes.opacidad,
     atajos: { teclas: ajustes.atajoTeclas, editar: ajustes.atajoEditar, volver: ajustes.atajoVolver, terminar: ajustes.atajoTerminar } });
 }
@@ -299,7 +315,7 @@ function escDelJuego(si) {
 function pausa(si) {
   if (!capa || capa.isDestroyed() || enPausa === si) return;
   enPausa = si;
-  if (si) escDelJuego(false);
+  if (si) { escDelJuego(false); ratonDirecto(false); }
   if (si && sesion.control) sesion.control.soltarTodo();
   capa.webContents.send('juego', { pausa: si });
   capa.setAlwaysOnTop(!si, 'screen-saver');
@@ -335,7 +351,7 @@ function abrirCapa() {
   esta.webContents.once('did-finish-load', () => { avisarCapa(); if (!esta.isFocused()) volverAlJuego(); });
   esta.on('blur', () => pausa(true));
   esta.on('focus', () => pausa(false));
-  esta.on('closed', () => { escDelJuego(false); if (capa === esta) { capa = null; if (sesion.activa) terminar(); } });
+  esta.on('closed', () => { escDelJuego(false); ratonDirecto(false); if (capa === esta) { capa = null; if (sesion.activa) terminar(); } });
   // Al soltar la ventana tras arrastrarla por su barra, el video se abre de nuevo en el sitio nuevo.
   let reloj = null;
   const movida = () => {
@@ -528,6 +544,36 @@ const ORDENES = {
     avisarCapa(); avisar();
     return true;
   },
+  // Cambiar de esquema sin salir del editor. Con «nuevo» se crea uno vacío. Devuelve el elegido para seguir editando.
+  perfilVivo: (dato) => {
+    if (dato === 'nuevo') {
+      const perfiles = structuredClone(ajustes.perfiles);
+      perfiles.push({ nombre: `Perfil ${perfiles.length + 1}`, cursor: ajustes.teclaMaestra, teclas: [] });
+      ajustes = sanear({ perfiles, perfil: perfiles.length - 1 }, ajustes);
+    } else if (Number.isInteger(dato) && dato >= 0 && dato < ajustes.perfiles.length) ajustes = sanear({ perfil: dato }, ajustes);
+    else throw new Error('Ese perfil ya no existe.');
+    guardarAjustes(); avisarCapa(); avisar();
+    return { indice: ajustes.perfil, perfil: ajustes.perfiles[ajustes.perfil], perfiles: ajustes.perfiles.map((p) => p.nombre) };
+  },
+  exportar: async () => {
+    const p = ajustes.perfiles[ajustes.perfil];
+    const nombre = p.nombre.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'perfil';
+    const { canceled, filePath } = await dialog.showSaveDialog(ventana, { defaultPath: path.join(app.getPath('documents'), `${nombre}.json`), filters: [{ name: 'Perfil de Mobilador USB', extensions: ['json'] }] });
+    if (canceled || !filePath) return;
+    fs.writeFileSync(filePath, JSON.stringify({ mobilador: 1, perfil: p }, null, 2));
+    return 'Perfil exportado';
+  },
+  importar: async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(ventana, { properties: ['openFile'], filters: [{ name: 'Perfil de Mobilador USB', extensions: ['json'] }] });
+    if (canceled || !filePaths[0]) return;
+    let dato = null;
+    try { if (fs.statSync(filePaths[0]).size < 2e6) dato = JSON.parse(fs.readFileSync(filePaths[0], 'utf8')); } catch { /* no es un perfil */ }
+    if (!dato || !dato.perfil || !Array.isArray(dato.perfil.teclas)) throw new Error('Ese archivo no es un perfil de Mobilador USB.');
+    // Lo que venga de fuera se revisa igual que lo guardado, y la tecla maestra sigue siendo la tuya.
+    ajustes = sanear({ perfiles: [...ajustes.perfiles, { ...dato.perfil, cursor: ajustes.teclaMaestra }], perfil: ajustes.perfiles.length }, ajustes);
+    guardarAjustes(); avisarCapa(); avisar();
+    return 'Perfil importado';
+  },
   modo: (dato) => { if (MODOS[dato]) { ajustes = sanear(MODOS[dato], ajustes); guardarAjustes(); } return foto(); },
   elegir: async (dato) => { const s = serialDe(dato); if (sesion.activa) await terminar(); ajustes.serial = s; guardarAjustes(); estado.apps = []; estado.bateria = null; return foto(); },
   jugar: async () => { await jugar(); return foto(); },
@@ -535,6 +581,9 @@ const ORDENES = {
   volver: () => { volverAlJuego(); },
   // La capa abre o cierra su editor: se le hace sitio al panel.
   editor: (dato) => { if (editorAbierto === (dato === true)) return; editorAbierto = dato === true; recolocar(); },
+  // Vale como un gesto del usuario, porque lo es: acaba de pulsar la tecla maestra con el juego delante.
+  gesto: () => { if (capa && !capa.isDestroyed() && capa.isFocused() && !enPausa) return capa.webContents.executeJavaScript("window.dispatchEvent(new Event('gesto')); true", true); },
+  ratonDirecto: (dato) => { ratonDirecto(dato === true && !!capa && !capa.isDestroyed() && capa.isFocused() && !enPausa); },
   escGlobal: (dato) => { escDelJuego(dato === true && !!capa && !capa.isDestroyed() && capa.isFocused() && !enPausa); },
   tecla: async (dato) => { const d = elegido(); if (d && TECLAS[dato]) await adb.tecla(d.serial, TECLAS[dato]); },
   captura: async () => {
@@ -614,7 +663,7 @@ else {
     cargarAjustes();
     ipcMain.handle('orden', async (evento, orden, dato) => {
       const desdeCapa = esDe(evento, capa);
-      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego', 'editor', 'escGlobal'].includes(orden))) return { error: 'No permitido.' };
+      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego', 'editor', 'perfilVivo', 'gesto', 'ratonDirecto', 'escGlobal'].includes(orden))) return { error: 'No permitido.' };
       if (!Object.hasOwn(ORDENES, orden)) return { error: 'Orden desconocida.' };
       try { return { dato: await ORDENES[orden](dato) }; } catch (e) { return { error: e.message || 'Algo falló.' }; }
     });

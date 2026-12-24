@@ -20,7 +20,7 @@ body #video { box-shadow: 0 0 0 100vmax #000; }
 
 /* Jugando: las teclas son solo una guía discreta y no reciben clics. */
 /* Su transparencia se elige en Teclas y mouse (--teclas). */
-body:not(.editando) .ficha { display: flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px; border-color: #fff; background: rgba(17, 19, 21, .7); opacity: var(--teclas, .45); pointer-events: none; cursor: default; }
+body:not(.editando) .ficha { display: flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 5px; border-color: #fff; background: rgba(17, 19, 21, .7); opacity: var(--teclas, .45); pointer-events: none; cursor: default; }
 body:not(.editando) .ficha:is(.palanca, .deslizar, .zoom) { padding: 0; background: rgba(17, 19, 21, .18); }
 .ficha.pulsada { opacity: 1 !important; }
 .ficha.pulsada { background: rgba(141, 181, 172, .85); color: #111315; }
@@ -52,7 +52,12 @@ body:not(.editando) .ficha:is(.palanca, .deslizar, .zoom) { padding: 0; backgrou
 #paleta button { cursor: grab; touch-action: none; }
 #fantasma { position: fixed; z-index: 10; pointer-events: none; display: grid; place-items: center; width: 48px; height: 48px; border: 2px solid var(--acento); border-radius: 50%; background: rgba(17, 19, 21, .8); color: var(--acento); }
 #fantasma svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.400; stroke-linecap: round; stroke-linejoin: round; }
-.editando #video { background: rgba(17, 19, 21, .35); }
+.editando #video { background: rgba(10, 12, 14, .55); }
+#esquema { flex: none; display: flex; gap: 6px; }
+#esquema select { flex: 1; min-height: 34px; border-color: var(--borde); font-size: 14px; }
+#esquema button { width: 34px; border: 1px solid var(--borde); border-radius: 8px; background: var(--boton); display: grid; place-items: center; }
+#esquema svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.500; stroke-linecap: round; }
+#lateral.ajustes #esquema, #lateral.ajustes [data-b=reiniciar] { display: none; }
 /* El cursor es un dedo: lo dibuja el sistema, así que se mueve sin ningún retraso. */
 body:not(.editando) { cursor: url(dedo.svg) 16 16, default; }
 body.tocando:not(.editando) { cursor: url(dedo-toca.svg) 16 16, default; }
@@ -72,3 +77,10 @@ body:not(.editando) .ficha[hidden] { display: none; }
 #lateral footer { flex: none; }
 #paleta { flex: 0 1 auto; overflow-y: auto; }
 @media (min-height: 680px) { #lateral.ajustes #paleta { display: grid; } #lateral.ajustes [data-b=lista] { display: none; } }
+/* Ventana bajita: los controles se compactan para que quepan todos sin bajar. */
+@media (max-height: 480px) {
+  #lateral { gap: 8px; padding: 8px 10px; }
+  #lateral #paleta button { flex-direction: row; justify-content: center; gap: 4px; padding: 6px 2px; font-size: 11px; }
+  #lateral #paleta svg { flex: none; width: 17px; height: 17px; }
+  #pista { min-height: 18px; line-height: 18px; font-size: 13px; }
+}

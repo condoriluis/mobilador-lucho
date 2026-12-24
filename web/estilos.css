@@ -121,6 +121,21 @@ dd { margin: 0; font-weight: 600; text-align: right; }
   .accion .jugar { flex: 1; min-width: 0; }
 }
 
-.paleta.ancha { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); margin-top: 14px; }
 #panel-tecla:empty { display: none; }
 .escena .ficha:is(.palanca, .deslizar, .zoom) .pieza { min-width: 18px; height: 18px; padding: 0 3px; font-size: 10px; }
+/* Teclas: el mapa ocupa casi todo; los controles y los ajustes del elegido, a la derecha. */
+.seg.fijo { align-self: flex-start; }
+.estudio { display: grid; grid-template-columns: minmax(0, 1fr) 236px; gap: 12px; align-items: start; }
+.tarjeta.mapa, .tarjeta.controles { padding: 12px; }
+.controles { display: flex; flex-direction: column; gap: 14px; }
+.herramientas { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; }
+.herramientas :is(select, input) { width: 190px; min-height: 36px; margin-right: 6px; border-color: var(--borde); }
+.herramientas .hueco { flex: 1; }
+.herramientas .capta { min-height: 36px; margin-left: 6px; font-size: 14px; }
+.icono { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--suave); }
+.icono:hover:not(:disabled) { background: var(--boton); color: var(--tinta); }
+.icono svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.500; stroke-linecap: round; stroke-linejoin: round; }
+.controles .editor { gap: 8px; font-size: 14px; }
+.controles .editor .boton { min-height: 36px; }
+.controles .rango input { height: 28px; } .controles .rango output { min-width: 54px; }
+@media (max-width: 860px) { .estudio { grid-template-columns: 1fr; } }

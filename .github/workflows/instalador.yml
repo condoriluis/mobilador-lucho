@@ -15,7 +15,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Lo que solo existe en Windows se prueba en un Windows de verdad. Si falla, no se publica nada.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx electron test/windows/raton.cjs
   instalador:
+    needs: windows
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -35,7 +49,12 @@ jobs:
           npm run scrcpy
           sh android/nativo/compilar.sh
           cd android
-          JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon --console=plain assembleRelease
+          # El servidor de donde bajan las piezas de Android a veces responde que está saturado: se insiste.
+          for intento in 1 2 3; do
+            if JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon --console=plain assembleRelease; then break; fi
+            [ "$intento" = 3 ] && exit 1
+            sleep 90
+          done
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Mobilador-USB-Android.apk"
       # Con el certificado de código en estos dos secretos, el programa y los instaladores salen firmados.
       # Sin ellos se generan igual, sin firma, y Windows avisa de «editor desconocido».
