@@ -77,6 +77,7 @@ static int ntareas;
 static Dedo dedos[MAX_DEDOS];
 static int ndedos;
 static unsigned char pulsadas[MAX_TECLA / 8 + 1];
+static unsigned orden_de[MAX_TECLA], ordenes; // cuál se pulsó después
 static int ancho = 2400, alto = 1080;   // pantalla tal como está girada
 static int tecla_mira = KEY_CAPSLOCK, tecla_mapeo, tecla_ver; // teclas maestras (0: ninguna)
 static int activo, apuntando, capturando, recentrando;
@@ -86,7 +87,7 @@ static volatile sig_atomic_t salir;
 
 static int64_t ahora(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 static int esta(int c) { return c >= 0 && c < MAX_TECLA && (pulsadas[c / 8] >> (c % 8)) & 1; }
-static void pon(int c, int v) { if (c < 0 || c >= MAX_TECLA) return; if (v) pulsadas[c / 8] |= 1 << (c % 8); else pulsadas[c / 8] &= ~(1 << (c % 8)); }
+static void pon(int c, int v) { if (c < 0 || c >= MAX_TECLA) return; if (v) { pulsadas[c / 8] |= 1 << (c % 8); orden_de[c] = ++ordenes; } else pulsadas[c / 8] &= ~(1 << (c % 8)); }
 static double limite(double v, double a, double b) { return v < a ? a : v > b ? b : v; }
 
 // ---------- avisos a la app ----------
@@ -151,11 +152,13 @@ static void soltar_palanca(int c) {
   p->activa = 0; p->lista = 0;
   tocar(ARRIBA, dedo_de(c, 0), p->ax, p->ay);
 }
+/** De dos direcciones contrarias manda la última pulsada. */
+static int gana(int una, int otra) { int a = esta(una), b = esta(otra); return a != b ? a - b : !a ? 0 : orden_de[una] > orden_de[otra] ? 1 : -1; }
 static void mover_palancas(void) {
   for (int c = 0; c < ncontroles; c++) {
     Control *p = &controles[c];
     if (p->tipo != PALANCA) continue;
-    int dx = esta(p->derecha) - esta(p->izquierda), dy = esta(p->abajo) - esta(p->arriba);
+    int dx = gana(p->derecha, p->izquierda), dy = gana(p->abajo, p->arriba);
     if (!dx && !dy) { soltar_palanca(c); continue; }
     double largo = dx && dy ? 1.41421356 : 1.0, proporcion = (double)alto / ancho;
     double x = p->x + dx / largo * p->radio * proporcion, y = p->y + dy / largo * p->radio;
@@ -221,8 +224,8 @@ static void por_tecla(int tecla, int abajo) {
 #define MIRA_CADA_MS 7        // unos 140 por segundo, como una pantalla táctil: más solo le quita cuadros al juego
 #define MIRA_PAUSA_MS 18
 #define MIRA_ASIENTO_MS 8
-#define MIRA_REPOSO_MS 140
-#define MIRA_REPOSO_LEJOS 0.08
+#define MIRA_REPOSO_MS 220
+#define MIRA_REPOSO_LEJOS 0.22
 #define MIRA_MIN_X 0.03
 #define MIRA_MAX_X 0.97
 #define MIRA_MIN_Y 0.05

@@ -12,10 +12,10 @@ const ABAJO = 0, ARRIBA = 1, MOVER = 2;
 const DEDO_CURSOR = 999999, DEDOS_POR_BOTON = 40, TOQUE_MS = 35;
 let atajos = { teclas: 'F1', editar: 'F2', volver: 'F8', terminar: 'F10' };
 let ultimo = null, perfil = null, tamano = null, caja = { x: 0, y: 0, width: 1, height: 1 };
-let enPausa = false;
+let enPausa = false, vertical = false;
 let porTecla = new Map(), palancas = [], mira = null, apuntando = false, miraPendiente = false, cursorAbajo = false, relojGuia = 0;
 let editando = false, borrador = null, indiceBorrador = 0;
-const pulsadas = new Set();
+const pulsadas = new Set(); // en el orden en que se pulsaron
 
 const tocar = (accion, id, x, y) => window.api.toque(accion, id, x / 100, y / 100);
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -52,13 +52,15 @@ function montar(dato) {
   if (editando) return; // el giro del celular no interrumpe la edición
   soltarTodo();
   perfil = dato.perfil;
+  // Con el celular en vertical no hay juego que controlar: ni teclas dibujadas ni mapeo, solo el clic como dedo.
+  vertical = !!tamano && tamano.alto > tamano.ancho;
   document.body.classList.toggle('ocultas', !dato.verTeclas);
   video.textContent = ''; porTecla = new Map(); palancas = []; mira = null;
-  perfil.teclas.forEach((k, i) => {
+  (vertical ? [] : perfil.teclas).forEach((k, i) => {
     const ficha = document.createElement('div');
     ficha.className = `ficha ${k.tipo}`;
     Object.assign(ficha.style, { left: `${k.x}%`, top: `${k.y}%` });
-    const b = { ...k, id: (i + 1) * DEDOS_POR_BOTON, ficha, abajo: false };
+    const b = { ...k, id: (i + 1) * DEDOS_POR_BOTON, ficha, pulsado: false };
     if (k.tipo === 'toque' || k.tipo === 'macro') { if (!k.tecla) return; ficha.textContent = nombreTecla(k.tecla); porTecla.set(k.tecla, b); }
     if (k.tipo === 'palanca') { b.lista = false; b.turno = 0; ficha.style.height = `${k.radio * 2}%`; for (const t of [k.arriba, k.izquierda, k.abajo, k.derecha]) { const letra = document.createElement('i'); letra.textContent = nombreTecla(t); ficha.append(letra); } palancas.push(Object.assign(b, { activa: false, px: k.x, py: k.y })); }
     if (k.tipo === 'mira') { if (mira) return; ficha.hidden = true; mira = Object.assign(b, { activa: false, px: k.x, py: k.y }); }
@@ -66,7 +68,7 @@ function montar(dato) {
   });
   if (document.pointerLockElement && !mira) document.exitPointerLock();
   // Como en otros emuladores, se empieza con el cursor libre para moverse por los menús; la mira se activa con su tecla.
-  decir(mira ? `${nombreTecla(perfil.cursor)}: mira. ${nombreTecla(atajos.editar)}: editar teclas.` : `${nombreTecla(atajos.editar)}: editar teclas.`, 6000);
+  decir(vertical ? 'Abre tu juego' : mira ? `${nombreTecla(perfil.cursor)}: mira. ${nombreTecla(atajos.editar)}: editar teclas.` : `${nombreTecla(atajos.editar)}: editar teclas.`, 6000);
 }
 
 // ---------- palanca de movimiento ----------
@@ -90,10 +92,17 @@ function soltarPalanca(p) {
   tocar(ARRIBA, p.id, p.px, p.py);
   p.ficha.classList.remove('pulsada');
 }
+/** De dos direcciones contrarias manda la última pulsada: con W apoyada, la S retrocede al momento en vez de quedarse quieto. */
+function gana(una, otra) {
+  const a = pulsadas.has(una), b = pulsadas.has(otra);
+  if (a !== b) return a ? 1 : -1;
+  if (!a) return 0;
+  for (const t of [...pulsadas].reverse()) { if (t === una) return 1; if (t === otra) return -1; }
+  return 0;
+}
 function moverPalancas() {
   for (const p of palancas) {
-    const dx = (pulsadas.has(p.derecha) ? 1 : 0) - (pulsadas.has(p.izquierda) ? 1 : 0);
-    const dy = (pulsadas.has(p.abajo) ? 1 : 0) - (pulsadas.has(p.arriba) ? 1 : 0);
+    const dx = gana(p.derecha, p.izquierda), dy = gana(p.abajo, p.arriba);
     if (!dx && !dy) { soltarPalanca(p); continue; }
     const largo = Math.hypot(dx, dy);
     const proporcion = caja.height / caja.width; // el radio se mide sobre el alto del video
@@ -119,15 +128,15 @@ async function secuencia(b) {
       tocar(ARRIBA, b.id + n, p.x, p.y);
       await esperar(b.pausa);
     }
-  } while (b.viva && b.repetir && b.abajo);
+  } while (b.viva && b.repetir && b.pulsado);
   b.corriendo = false;
   b.ficha.classList.remove('pulsada');
 }
 
 function boton(codigo, abajo) {
   const b = porTecla.get(codigo);
-  if (!b || b.abajo === abajo) return;
-  b.abajo = abajo;
+  if (!b || b.pulsado === abajo) return;
+  b.pulsado = abajo;
   if (b.tipo === 'macro' && b.modo === 'secuencia') {
     if (abajo && !b.corriendo) { b.ficha.classList.add('pulsada'); secuencia(b); }
     return;
@@ -137,8 +146,8 @@ function boton(codigo, abajo) {
 }
 function soltarBoton(b) {
   b.viva = false; // corta una secuencia en marcha tras el toque actual
-  if (!b.abajo) return;
-  b.abajo = false;
+  if (!b.pulsado) return;
+  b.pulsado = false;
   if (!(b.tipo === 'macro' && b.modo === 'secuencia')) puntosDe(b).forEach((p, n) => tocar(ARRIBA, b.id + n, p.x, p.y));
   b.ficha.classList.remove('pulsada');
 }
@@ -150,7 +159,9 @@ function soltarBoton(b) {
 //    cuando no se nota;
 //  - al volver levanta el dedo, espera más de un cuadro del juego y apoya otro distinto, para que el juego no lo tome por
 //    un arrastre hacia atrás. Lo que se mueva el mouse mientras tanto se guarda y se aplica después.
-const MIRA_MS = 4, MIRA_PAUSA_MS = 18, MIRA_ASIENTO_MS = 8, MIRA_REPOSO_MS = 140, MIRA_REPOSO_LEJOS = 8;
+const MIRA_MS = 4, MIRA_PAUSA_MS = 18, MIRA_ASIENTO_MS = 8, MIRA_REPOSO_MS = 220, MIRA_REPOSO_LEJOS = 25;
+// Cuántas cuentas del mouse recorren la pantalla con la sensibilidad al 50 %. Fijo: la mira va igual en ventana y a pantalla completa.
+const MIRA_CUENTAS = 1000;
 let pendX = 0, pendY = 0, ultimoEnvio = 0, recentrando = 0, vueltaMira = 0, relojCuadro = 0;
 const dedoMira = () => mira.id + (mira.otro ? 1 : 0);
 function empezarMira() {
@@ -176,7 +187,7 @@ function enviarMira() {
   if (!mira || !apuntando || enPausa || recentrando || (!pendX && !pendY)) return;
   ultimoEnvio = performance.now();
   empezarMira();
-  const dx = (pendX / caja.width) * 100 * (mira.sx / 50), dy = (pendY / caja.height) * 100 * (mira.sy / 50) * (mira.invertir ? -1 : 1);
+  const dx = (pendX / MIRA_CUENTAS) * 100 * (mira.sx / 50), dy = (pendY / MIRA_CUENTAS) * (caja.width / caja.height) * 100 * (mira.sy / 50) * (mira.invertir ? -1 : 1);
   const f = Math.min(cabe(mira.px, dx, 3, 97), cabe(mira.py, dy, 5, 95));
   mira.px = Math.min(97, Math.max(3, mira.px + dx * f)); mira.py = Math.min(95, Math.max(5, mira.py + dy * f));
   if (f > 0) tocar(MOVER, dedoMira(), mira.px, mira.py);
@@ -208,6 +219,7 @@ const editor = new EditorTeclas({ alPintar: acomodarPanel, leer: () => borrador,
 
 function editar() {
   if (editando || !perfil) return;
+  if (vertical) return decir('Abre primero el juego', 3000);
   if (document.pointerLockElement) document.exitPointerLock();
   soltarTodo();
   editando = true;
@@ -356,17 +368,11 @@ window.addEventListener('mouseup', (e) => {
   if (apuntando || e.button !== 0) { boton(`Mouse${e.button}`, false); return; }
   if (cursorAbajo && e.button === 0) { const [x, y] = enVideo(e); cursorAbajo = false; tocar(ARRIBA, DEDO_CURSOR, x, y); }
 });
-// Con la mira, cada movimiento del mouse cuenta: `pointerrawupdate` los entrega todos, no uno por cuadro.
-// Si el sistema no los entrega con el mouse capturado, se sigue usando el movimiento normal: la mira nunca se queda quieta.
-let crudoLlega = false;
-window.addEventListener('pointerrawupdate', (e) => {
-  if (editando || !apuntando) return;
-  if (e.movementX || e.movementY) crudoLlega = true;
-  if (crudoLlega) moverMira(e);
-});
+// Solo se usa `mousemove`: trae todo lo que se movió el mouse, sumado en cada cuadro. `pointerrawupdate` llega antes, pero no
+// siempre llega con el mouse capturado, y mezclar los dos hacía que la mira respondiera a ratos.
 window.addEventListener('mousemove', (e) => {
   if (editando) return;
-  if (apuntando) { if (!crudoLlega) moverMira(e); return; }
+  if (apuntando) return moverMira(e);
   if (cursorAbajo) { const [x, y] = enVideo(e); tocar(MOVER, DEDO_CURSOR, x, y); }
 });
 window.addEventListener('contextmenu', (e) => { if (!editando) e.preventDefault(); });

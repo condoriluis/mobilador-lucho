@@ -46,6 +46,7 @@ prueba('la palanca arranca en tres pasos y sigue la dirección', () => {
   assert.deepEqual([p[5].x, p[5].y], [479, 756]);       // derecha
   assert.equal(r.quedan.length, 0);
 });
+prueba('con W apoyada, la S manda; al soltarla vuelve la W', () => { const y = correr(['ACTIVO 1', `K ${W} 1`, 'D 40', `K ${S} 1`, 'D 10', `K ${S} 0`, 'D 10']).toques.filter((t) => t.id === 80).map((t) => t.y); assert.deepEqual(y.slice(-3), [875, 637, 637]); });
 prueba('toques muy rápidos de dirección no se pisan', () => {
   const l = ['ACTIVO 1']; for (let i = 0; i < 15; i++) l.push(`K ${A} 1`, `D ${i % 3 ? 3 : 12}`, `K ${A} 0`, `D ${i % 2 ? 2 : 10}`);
   assert.equal(correr(l).quedan.length, 0);

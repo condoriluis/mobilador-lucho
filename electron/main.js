@@ -24,7 +24,7 @@ let capa = null; // ventana transparente que recoge teclado y mouse sobre el jue
 let ajustes = sanear({});
 let archivoAjustes = '';
 const fichas = new Map(); // datos de cada celular, por número de serie
-const sesion = { numero: 0, modo: 'app', mando: false, activa: false, proceso: null, control: null, ventana: null, celular: null, fps: null, serial: '', pedida: false, enfriada: false, muestras: [], fpsMirado: false, saltados: 0, giro: false, tamano: null, caja: null, girando: false };
+const sesion = { numero: 0, modo: 'app', mando: false, activa: false, proceso: null, control: null, ventana: null, celular: null, fps: null, serial: '', pedida: false, enfriada: false, muestras: [], fpsMirado: false, saltados: 0, textura: false, tamano: null, caja: null };
 const estado = { dispositivos: [], bateria: null, apps: [], aviso: '', adb: true, listo: fs.existsSync(binario('scrcpy')) };
 
 // ---------- ajustes ----------
@@ -85,18 +85,24 @@ async function cuidarSesion() {
     return;
   }
   await mirarFps();
-  // scrcpy avisa cuando cambia el tamaño de la imagen (sesion.giro). Preguntárselo al celular cuesta un tirón en el
-  // juego, así que por si acaso se hace solo cada minuto.
-  if (sesion.control && !sesion.giro && vuelta % 30) { if (!colocando) colocarVivo(); return; }
-  sesion.giro = false;
-  if (sesion.control) {
-    const tam = await adb.tamano(sesion.serial, sesion.celular).catch(() => null);
-    if (!colocando) colocarVivo(); // scrcpy cambia su ventana por su cuenta al girar: se devuelve a su sitio
-    if (tam && !sesion.girando && (tam.ancho !== sesion.tamano?.ancho || tam.alto !== sesion.tamano?.alto)) {
-      sesion.girando = true;
-      try { await girar(tam); } finally { sesion.girando = false; }
-    }
-  }
+  if (!sesion.control) return;
+  if (!colocando) colocarVivo(); // scrcpy cambia su ventana por su cuenta al girar: se devuelve a su sitio
+  // La orientación la dice scrcpy al instante (alCambiarImagen). Solo si aún no ha dicho nada se le pregunta al celular.
+  if (sesion.textura || vuelta % 3) return;
+  const tam = await adb.tamano(sesion.serial, sesion.celular).catch(() => null);
+  if (tam && !sesion.textura) await girar(tam);
+}
+/**
+ * La imagen que llega del celular cambió de forma. Es la única fuente fiable de la orientación: con ella se calculan
+ * los toques. Si va atrasada, media pantalla queda fuera de alcance (la mira, o la S, que está abajo).
+ */
+function alCambiarImagen(ancho, alto) {
+  if (!sesion.control || !sesion.tamano || ancho === alto) return;
+  sesion.textura = true;
+  const largo = Math.max(sesion.tamano.ancho, sesion.tamano.alto), corto = Math.min(sesion.tamano.ancho, sesion.tamano.alto);
+  girar(ancho > alto ? { ancho: largo, alto: corto } : { ancho: corto, alto: largo });
+  // scrcpy ajusta su ventana un poco después de girar: se recoloca enseguida, sin esperar a la siguiente vuelta.
+  for (const ms of [60, 250, 700]) setTimeout(() => { if (sesion.control && !colocando) colocarVivo(); }, ms);
 }
 
 /** Si el video se queda mucho rato por debajo de lo pedido, averigua por qué (una vez por partida) y lo dice. */
@@ -136,7 +142,8 @@ function cajaDelJuego(tam) {
     : screen.getDisplayMatching(ventana && !ventana.isDestroyed() ? ventana.getBounds() : screen.getPrimaryDisplay().bounds);
   if (ajustes.ventana === 'completa') return { ...pantalla.bounds, completa: true };
   const zona = pantalla.workArea, pct = ajustes.juegoPct / 100;
-  const v = encajar({ width: Math.round(zona.width * pct), height: Math.round((zona.height - MARCO) * pct) }, tam.ancho, tam.alto);
+  // La ventana es siempre horizontal, como el juego: si el celular está en vertical, su imagen sale centrada dentro.
+  const v = encajar({ width: Math.round(zona.width * pct), height: Math.round((zona.height - MARCO) * pct) }, Math.max(tam.ancho, tam.alto), Math.min(tam.ancho, tam.alto));
   const cx = movida ? ajustes.juegoX : zona.x + zona.width / 2, cy = movida ? ajustes.juegoY : zona.y + (zona.height + MARCO) / 2;
   return { x: Math.round(entre(cx - v.width / 2, zona.x, zona.x + zona.width - v.width)), y: Math.round(entre(cy - v.height / 2, zona.y + MARCO, zona.y + zona.height - v.height)),
     width: v.width, height: v.height, completa: false };
@@ -151,9 +158,8 @@ const limites = (c) => ({ x: c.x, y: c.y, width: c.width, height: c.height });
  * bastaría para que Windows la tratara como pantalla completa.
  */
 function lugarDeVideo(c) {
-  if (!c.completa) return limites(c);
   const v = encajar({ width: c.width, height: c.height }, sesion.tamano.ancho, sesion.tamano.alto);
-  if (v.width >= c.width && v.height >= c.height) v.height = c.height - 1;
+  if (c.completa && v.width >= c.width && v.height >= c.height) v.height = c.height - 1;
   return { x: Math.round(c.x + (c.width - v.width) / 2), y: Math.round(c.y + (c.height - v.height) / 2), width: v.width, height: v.height };
 }
 const ventanaMovil = () => nativa.disponible() && (ajustes.ventanaViva || !!sesion.caja?.completa);
@@ -193,7 +199,7 @@ function abrirVideo() {
   let salida = '';
   const leer = (trozo) => {
     salida = (salida + trozo).slice(-6000);
-    for (const linea of String(trozo).split(/\r?\n/)) { const f = leerFps(linea); if (f !== null) { sesion.fps = f; sesion.saltados = Number(/\+(\d+) frames skipped/.exec(linea)?.[1] || 0); } if (/Texture.*: \d+x\d+/.test(linea)) sesion.giro = true; }
+    for (const linea of String(trozo).split(/\r?\n/)) { const f = leerFps(linea); if (f !== null) { sesion.fps = f; sesion.saltados = Number(/\+(\d+) frames skipped/.exec(linea)?.[1] || 0); } const t = /Texture[^:]*: (\d+)x(\d+)/.exec(linea); if (t) alCambiarImagen(Number(t[1]), Number(t[2])); }
     // scrcpy lo dice en cuanto falla el primer clic o tecla: se avisa sin esperar al final de la partida.
     if (/INJECT_EVENTS|Injecting input events/i.test(String(trozo)) && estado.aviso !== PERMISO_TOQUES) decir(PERMISO_TOQUES);
   };
@@ -352,7 +358,7 @@ async function jugar(silencio = false) {
         if (sesion.activa) terminar().then(() => decir('Se perdió la conexión que envía los toques al celular. Revisa el cable y vuelve a pulsar Jugar.'));
       });
     }
-    Object.assign(sesion, { activa: true, fps: null, serial: d.serial, muestras: [], fpsMirado: false, saltados: 0, giro: true });
+    Object.assign(sesion, { activa: true, fps: null, serial: d.serial, muestras: [], fpsMirado: false, saltados: 0, textura: false });
     abrirVideo();
     if (sesion.control) {
       abrirCapa();
@@ -400,11 +406,18 @@ async function recolocar() {
   }
 }
 
-/** El celular giró: a pantalla completa basta con avisar a la capa; en ventana, esta cambia de forma. */
+/** El celular giró. El marco del juego no se mueve: solo cambia de forma el video dentro de él. */
 async function girar(tam) {
-  sesion.tamano = tam;
-  if (sesion.caja.completa) { colocarVivo(); return avisarCapa(); }
-  await recolocar();
+  if (tam.ancho === sesion.tamano.ancho && tam.alto === sesion.tamano.alto) return;
+  if (sesion.control) sesion.control.soltarTodo(); // los dedos apoyados eran de la otra orientación
+  sesion.tamano = tam; // desde ya, los toques van bien
+  avisarCapa();
+  if (colocarVivo() || nativa.disponible() || sesion.caja.completa) return;
+  // Sin las funciones de Windows el video no se puede mover: se abre de nuevo en su sitio.
+  const partida = sesion.numero;
+  await cerrarVideo();
+  if (partida !== sesion.numero || !sesion.activa) return;
+  try { abrirVideo(); } catch (e) { soltar(); decir(`No se pudo reabrir el video: ${e.message}`); }
 }
 
 /** Deja todo como antes de la partida. */

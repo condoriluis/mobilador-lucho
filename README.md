@@ -81,8 +81,8 @@ Detalles que importan en Windows:
 - scrcpy se lanza a través de `cmd` oculto, igual que su lanzador oficial sin consola. Lanzarlo oculto
   directamente escondería también la ventana del juego.
 - Con mapeo propio, una capa transparente sobre el juego recoge teclado y mouse y los envía como toques por un
-  segundo servidor de scrcpy (sin video ni audio). En Windows la pantalla completa es la misma ventana agrandada; en ventana,
-  al girar el celular se reabre el video con la forma nueva.
+  segundo servidor de scrcpy (sin video ni audio). En Windows la pantalla completa es la misma ventana agrandada; la ventana es siempre horizontal y,
+  si el celular está en vertical, su imagen sale centrada y sin teclas.
 - Con mapeo propio el juego se ve como una ventana normal: la capa dibuja una barra de título (mover, achicar,
   agrandar, maximizar, pantalla completa y cerrar) encima del video de scrcpy, que va sin bordes. Al moverla o
   cambiarle el tamaño, el video se reabre en el sitio nuevo.

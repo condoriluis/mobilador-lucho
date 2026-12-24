@@ -1,11 +1,11 @@
 /* Capa transparente sobre la ventana del juego. Casi invisible: no puede ser del todo transparente o Windows deja pasar los clics. */
 html, body { height: 100%; margin: 0; overflow: hidden; background: rgba(0, 0, 0, .01); color: var(--tinta); font: 16px/1.4 "Segoe UI", system-ui, sans-serif; user-select: none; cursor: default; }
 #video { position: absolute; }
-/* A pantalla completa, lo que el video no llena va en negro. */
-body:not(.conMarco) #video { box-shadow: 0 0 0 100vmax #000; }
+/* Lo que el video no llena (celular en vertical, o pantalla completa) va en negro. */
+body #video { box-shadow: 0 0 0 100vmax #000; }
 
 /* Barra de título del juego: se arrastra para mover la ventana. */
-#marco { position: absolute; inset: 0 0 auto 0; height: 34px; display: flex; align-items: center; padding-left: 12px; background: var(--lado); border-bottom: 1px solid var(--linea); font-size: 14px; font-weight: 600; -webkit-app-region: drag; }
+#marco { position: absolute; z-index: 2; inset: 0 0 auto 0; height: 34px; display: flex; align-items: center; padding-left: 12px; background: var(--lado); border-bottom: 1px solid var(--linea); font-size: 14px; font-weight: 600; -webkit-app-region: drag; }
 #marco[hidden] { display: none; }
 #marco span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #marco button { -webkit-app-region: no-drag; flex: none; width: 44px; height: 34px; border: 0; background: transparent; display: grid; place-items: center; }
