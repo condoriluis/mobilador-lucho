@@ -29,6 +29,8 @@ function cargar() {
 }
 
 const SIN_TAMANO = 0x0001, SIN_MOVER = 0x0002, SIN_ORDEN = 0x0004, SIN_ACTIVAR = 0x0010;
+// La ventana es de otro programa: sin esto, este se quedaría parado (y los toques con él) hasta que aquel contestara.
+const SIN_ESPERAR = 0x4000;
 const ESTILO_EXTRA = -20, ENCIMA_DE_TODO = 0x0008;
 const SIEMPRE_ENCIMA = -1, NORMAL = -2, MOSTRAR_SIN_ACTIVAR = 4;
 const probar = (fn, si = false) => { const a = cargar(); if (!a) return si; try { return fn(a); } catch { return si; } };
@@ -38,7 +40,7 @@ module.exports = {
   /** La ventana con ese título exacto, o null. */
   buscar: (titulo) => probar((a) => a.buscar(null, titulo) || null, null),
   /** Pone la ventana en ese rectángulo (píxeles reales). Devuelve false si ya no existe o no se pudo. */
-  colocar: (ventana, r) => !!ventana && probar((a) => !!a.existe(ventana) && !!a.colocar(ventana, 0, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), SIN_ORDEN | SIN_ACTIVAR)),
+  colocar: (ventana, r) => !!ventana && probar((a) => !!a.existe(ventana) && !!a.colocar(ventana, 0, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), SIN_ORDEN | SIN_ACTIVAR | SIN_ESPERAR)),
   /** ¿Es la ventana en la que está el usuario ahora? */
   estaDelante: (ventana) => !!ventana && probar((a) => BigInt(a.delante()) === BigInt(ventana)),
   /** La pone por delante de las demás, sin darle el teclado y sin dejarla «siempre encima». */

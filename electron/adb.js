@@ -1,5 +1,6 @@
 'use strict';
 // Todo lo que se le pide al celular por ADB. Los comandos son fijos: nada de lo que escribe la persona llega a una shell.
+const net = require('node:net');
 const { execFile } = require('node:child_process');
 
 const SERIAL = /^[A-Za-z0-9._:\-\[\]]{1,80}$/;
@@ -88,6 +89,34 @@ function leerFreno(salida) {
   return { ahorro: /^\s*1\s*$/m.test(salida.split(/\r?\n/)[0]), calor: Number(/Thermal Status:\s*(\d+)/.exec(salida)?.[1] || 0) };
 }
 
+/**
+ * Habla directamente con el servidor de adb que ya está en marcha. Lanzar adb.exe frena un instante todo el programa, y
+ * con él los toques: durante la partida se usa esto, y adb.exe solo si no contesta.
+ */
+function directo(servicios, espera = 4000) {
+  return new Promise((ok, mal) => {
+    const s = net.connect(Number(process.env.ANDROID_ADB_SERVER_PORT) || 5037, '127.0.0.1');
+    let datos = Buffer.alloc(0), n = 0;
+    const fin = (e) => { clearTimeout(reloj); s.destroy(); if (e) mal(e); else ok(datos.toString('utf8')); };
+    const reloj = setTimeout(() => fin(new Error('adb no contesta')), espera);
+    const pedir = () => s.write(Buffer.byteLength(servicios[n]).toString(16).padStart(4, '0') + servicios[n]);
+    s.setNoDelay(true);
+    s.on('connect', pedir); s.on('error', fin);
+    s.on('data', (d) => {
+      datos = Buffer.concat([datos, d]);
+      while (n < servicios.length && datos.length >= 4) {
+        if (datos.toString('latin1', 0, 4) !== 'OKAY') return fin(new Error('adb lo rechazó'));
+        datos = datos.subarray(4); n++;
+        if (n < servicios.length) pedir();
+      }
+    });
+    s.on('end', () => fin(n < servicios.length ? new Error('adb cortó') : null));
+  });
+}
+const enCelular = (serial, orden) => { if (!SERIAL.test(serial)) throw new Error('Celular no válido'); return directo([`host:transport:${serial}`, `shell:${orden}`]); };
+/** Milisegundos de una respuesta de `ping`, o null. */
+const leerPing = (salida) => { const m = /time[=<]([\d.]+) ?ms/.exec(salida); return m ? Math.max(1, Math.round(Number(m[1]))) : null; };
+
 function crearAdb(ruta) {
   const correr = (args, { binario = false, espera = 8000 } = {}) => new Promise((ok, mal) => {
     execFile(ruta, args, { timeout: espera, windowsHide: true, maxBuffer: 64 * 1024 * 1024, encoding: binario ? 'buffer' : 'utf8' },
@@ -96,15 +125,17 @@ function crearAdb(ruta) {
   const en = (serial, ...args) => { if (!SERIAL.test(serial)) throw new Error('Celular no válido'); return ['-s', serial, ...args]; };
   return {
     ruta, correr, en,
-    dispositivos: async () => leerDispositivos(await correr(['devices', '-l'], { espera: 15000 })),
+    dispositivos: async () => leerDispositivos(await directo(['host:devices-l']).then((t) => `lista\n${t.slice(4)}`).catch(() => correr(['devices', '-l'], { espera: 15000 }))),
     info: async (s) => leerInfo(await correr(en(s, 'shell', 'getprop ro.product.manufacturer; getprop ro.product.model; getprop ro.build.version.release; getprop ro.build.version.sdk; wm size'))),
-    bateria: async (s) => leerBateria(await correr(en(s, 'shell', 'dumpsys', 'battery'))),
+    bateria: async (s) => leerBateria(await enCelular(s, 'dumpsys battery').catch(() => correr(en(s, 'shell', 'dumpsys', 'battery')))),
     tamano: async (s, real) => leerTamano(await correr(en(s, 'shell', 'dumpsys window displays | grep -m6 -E "mDisplayId=|cur="')), real),
     apps: async (s) => leerApps(await correr(en(s, 'shell', 'pm', 'list', 'packages'))),
     /** true si esa app tiene algún proceso en marcha en el celular. */
     corriendo: async (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) return false; return (await correr(en(s, 'shell', 'pidof', paquete)).catch(() => '')).trim() !== ''; },
     cerrarApp: (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) throw new Error('App no válida'); return correr(en(s, 'shell', 'am', 'force-stop', paquete)); },
     abrir: (s, paquete) => { if (!/^[A-Za-z0-9._]+$/.test(paquete)) throw new Error('App no válida'); return correr(en(s, 'shell', 'monkey', '-p', paquete, '-c', 'android.intent.category.LAUNCHER', '1')); },
+    /** Lo que tarda en ir y volver un aviso del celular a internet: lo mismo que nota el juego. */
+    ping: async (s) => leerPing(await enCelular(s, 'ping -c 1 -W 1 8.8.8.8').catch(() => '')),
     /** ¿Está el celular frenando los juegos? Ahorro de batería y estado térmico de Android (0 normal, 2 o más ya frena). */
     freno: async (s) => leerFreno(await correr(en(s, 'shell', 'settings get global low_power; dumpsys thermalservice | grep -m1 "Thermal Status"'))),
     /** Arranca en el celular el servicio de teclas de Mobilador USB para Android. Devuelve { bien, dicho }. */
@@ -119,4 +150,4 @@ function crearAdb(ruta) {
   };
 }
 
-module.exports = { crearAdb, leerDispositivos, leerBateria, leerInfo, leerTamano, leerIp, leerApps, leerActivacion, leerFreno, ipValida, SERIAL };
+module.exports = { crearAdb, leerDispositivos, leerBateria, leerInfo, leerTamano, leerIp, leerApps, leerActivacion, leerFreno, leerPing, directo, ipValida, SERIAL };

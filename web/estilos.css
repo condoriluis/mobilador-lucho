@@ -120,3 +120,7 @@ dd { margin: 0; font-weight: 600; text-align: right; }
   .accion .botones { flex: 1 1 100%; }
   .accion .jugar { flex: 1; min-width: 0; }
 }
+
+.paleta.ancha { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); margin-top: 14px; }
+#panel-tecla:empty { display: none; }
+.escena .ficha:is(.palanca, .deslizar, .zoom) .pieza { min-width: 18px; height: 18px; padding: 0 3px; font-size: 10px; }

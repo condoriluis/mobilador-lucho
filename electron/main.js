@@ -45,7 +45,7 @@ function elegido() {
 function foto() {
   const d = elegido();
   return { ...estado, ajustes, modo: modoActual(ajustes), elegido: d ? d.serial : '', version: paquete.version,
-    sesion: { activa: sesion.activa, fps: sesion.fps, serial: sesion.serial, propio: !!sesion.control } };
+    sesion: { activa: sesion.activa, fps: sesion.fps, ping: sesion.ping, serial: sesion.serial, propio: !!sesion.control } };
 }
 function avisar() { if (ventana && !ventana.isDestroyed()) ventana.webContents.send('estado', foto()); }
 function decir(texto) { estado.aviso = texto; avisar(); }
@@ -85,6 +85,7 @@ async function cuidarSesion() {
     return;
   }
   await mirarFps();
+  if (vuelta % 2 === 0) { const partida = sesion.numero; adb.ping(sesion.serial).then((p) => { if (partida === sesion.numero) { sesion.ping = p; avisarDatos(); } }).catch(() => {}); }
   if (!sesion.control) return;
   if (!colocando) colocarVivo(); // scrcpy cambia su ventana por su cuenta al girar: se devuelve a su sitio
   // La orientación la dice scrcpy al instante (alCambiarImagen). Solo si aún no ha dicho nada se le pregunta al celular.
@@ -150,6 +151,19 @@ function cajaDelJuego(tam) {
 }
 /** Lugar de la capa: la caja del video más la barra de título encima (a pantalla completa no hay barra). */
 const lugarDeCapa = (c) => (c.completa ? limites(c) : { x: c.x, y: c.y - MARCO, width: c.width, height: c.height + MARCO });
+/** Con el editor abierto, la capa crece hacia la derecha para que su panel quede fuera del juego, si cabe en la pantalla. */
+const ANCHO_PANEL = 260;
+let puestaAqui = null; // dónde la puso la app: ese movimiento no es del usuario y no se guarda
+let editorAbierto = false, panelPuesto = 0;
+function hacerSitio(c) {
+  panelPuesto = 0;
+  if (!editorAbierto || c.completa) return c;
+  const zona = screen.getDisplayMatching(limites(c)).workArea;
+  if (zona.width - c.width < ANCHO_PANEL) return c; // no cabe: irá encima
+  panelPuesto = ANCHO_PANEL;
+  return { ...c, x: Math.min(c.x, zona.x + zona.width - c.width - ANCHO_PANEL) };
+}
+const lugarConPanel = (c) => { const l = lugarDeCapa(c); return { ...l, width: l.width + panelPuesto }; };
 const limites = (c) => ({ x: c.x, y: c.y, width: c.width, height: c.height });
 /**
  * Dónde va la ventana de scrcpy. A pantalla completa no se usa el modo pantalla completa de scrcpy: con la capa
@@ -199,7 +213,7 @@ function abrirVideo() {
   let salida = '';
   const leer = (trozo) => {
     salida = (salida + trozo).slice(-6000);
-    for (const linea of String(trozo).split(/\r?\n/)) { const f = leerFps(linea); if (f !== null) { sesion.fps = f; sesion.saltados = Number(/\+(\d+) frames skipped/.exec(linea)?.[1] || 0); } const t = /Texture[^:]*: (\d+)x(\d+)/.exec(linea); if (t) alCambiarImagen(Number(t[1]), Number(t[2])); }
+    for (const linea of String(trozo).split(/\r?\n/)) { const f = leerFps(linea); if (f !== null) { sesion.fps = f; avisarDatos(); sesion.saltados = Number(/\+(\d+) frames skipped/.exec(linea)?.[1] || 0); } const t = /Texture[^:]*: (\d+)x(\d+)/.exec(linea); if (t) alCambiarImagen(Number(t[1]), Number(t[2])); }
     // scrcpy lo dice en cuanto falla el primer clic o tecla: se avisa sin esperar al final de la partida.
     if (/INJECT_EVENTS|Injecting input events/i.test(String(trozo)) && estado.aviso !== PERMISO_TOQUES) decir(PERMISO_TOQUES);
   };
@@ -247,10 +261,16 @@ function cerrarVideo() {
   });
 }
 
+/** FPS, ping, temperatura y batería para la capa del juego. Los FPS también le sirven para acompasar los toques. */
+function avisarDatos() {
+  if (!capa || capa.isDestroyed() || enPausa) return;
+  const b = estado.bateria;
+  capa.webContents.send('juego', { datos: { ver: ajustes.verDatos, fps: sesion.fps, ping: sesion.ping ?? null, temp: b?.temp ?? null, bateria: b?.nivel ?? null } });
+}
 function avisarCapa() {
   if (!capa || capa.isDestroyed()) return;
   capa.webContents.send('juego', { tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], indice: ajustes.perfil, verTeclas: ajustes.verTeclas,
-    marco: sesion.caja && !sesion.caja.completa ? MARCO : 0, opacidad: ajustes.opacidad,
+    marco: sesion.caja && !sesion.caja.completa ? MARCO : 0, panel: panelPuesto, opacidad: ajustes.opacidad,
     atajos: { teclas: ajustes.atajoTeclas, editar: ajustes.atajoEditar, volver: ajustes.atajoVolver, terminar: ajustes.atajoTerminar } });
 }
 /** El atajo de «Volver al juego» funciona aunque el teclado esté en otra ventana. Solo existe durante la partida. */
@@ -306,10 +326,10 @@ function volverAlJuego() {
 function abrirCapa() {
   capa = new BrowserWindow({ ...lugarDeCapa(sesion.caja), frame: false, transparent: true, resizable: false, movable: true, minimizable: false, maximizable: false,
     fullscreenable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, backgroundColor: '#00000000', title: 'Mobilador USB',
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false } });
   const esta = capa;
   esta.setAlwaysOnTop(true, 'screen-saver');
-  enPausa = false;
+  enPausa = false; editorAbierto = false; panelPuesto = 0;
   proteger(esta);
   esta.loadFile(web('juego.html'));
   esta.webContents.once('did-finish-load', () => { avisarCapa(); if (!esta.isFocused()) volverAlJuego(); });
@@ -320,9 +340,10 @@ function abrirCapa() {
   let reloj = null;
   const movida = () => {
     if (colocando || capa !== esta || !sesion.activa || sesion.caja.completa) return;
-    const b = esta.getBounds(), cx = Math.round(b.x + b.width / 2), cy = Math.round(b.y + MARCO + (b.height - MARCO) / 2);
+    const b = esta.getBounds(), cx = Math.round(b.x + (b.width - panelPuesto) / 2), cy = Math.round(b.y + MARCO + (b.height - MARCO) / 2);
     if (cx === ajustes.juegoX && cy === ajustes.juegoY) return;
-    const esperado = lugarDeCapa(sesion.caja);
+    const esperado = lugarConPanel(sesion.caja);
+    if (puestaAqui && b.x === puestaAqui.x && b.y === puestaAqui.y) return;
     if (!sesion.ventana && b.x === esperado.x && b.y === esperado.y) return;
     ajustes = sanear({ juegoX: cx, juegoY: cy }, ajustes); guardarAjustes();
     recolocar();
@@ -358,7 +379,7 @@ async function jugar(silencio = false) {
         if (sesion.activa) terminar().then(() => decir('Se perdió la conexión que envía los toques al celular. Revisa el cable y vuelve a pulsar Jugar.'));
       });
     }
-    Object.assign(sesion, { activa: true, fps: null, serial: d.serial, muestras: [], fpsMirado: false, saltados: 0, textura: false });
+    Object.assign(sesion, { activa: true, fps: null, ping: null, serial: d.serial, muestras: [], fpsMirado: false, saltados: 0, textura: false });
     abrirVideo();
     if (sesion.control) {
       abrirCapa();
@@ -385,9 +406,10 @@ async function recolocar() {
   const partida = sesion.numero;
   try {
     const antes = sesion.caja;
-    sesion.caja = cajaDelJuego(sesion.tamano);
+    sesion.caja = hacerSitio(cajaDelJuego(sesion.tamano));
     const c = sesion.caja, igual = c.x === antes.x && c.y === antes.y && c.width === antes.width && c.height === antes.height && c.completa === antes.completa;
-    capa.setBounds(lugarDeCapa(c));
+    puestaAqui = lugarConPanel(c);
+    capa.setBounds(puestaAqui);
     // Si se puede, la ventana de scrcpy se mueve y cambia de tamaño al instante; si no, se reabre el video ahí.
     const vivo = !igual && colocarVivo();
     if (vivo && c.completa !== antes.completa) nivelDeVideo();
@@ -476,7 +498,7 @@ const ORDENES = {
       return foto();
     }
     if (capa && !capa.isDestroyed()) {
-      ponerAtajo(ajustes.atajoVolver); avisarCapa();
+      ponerAtajo(ajustes.atajoVolver); avisarCapa(); avisarDatos();
       if (antes.juegoPct !== ajustes.juegoPct || antes.ventana !== ajustes.ventana) recolocar();
       if (antes.ventanaViva !== ajustes.ventanaViva && sesion.proceso) { sesion.ventana = null; buscarVentana(sesion.proceso); }
     }
@@ -511,6 +533,8 @@ const ORDENES = {
   jugar: async () => { await jugar(); return foto(); },
   terminar: async () => { await terminar(); return foto(); },
   volver: () => { volverAlJuego(); },
+  // La capa abre o cierra su editor: se le hace sitio al panel.
+  editor: (dato) => { if (editorAbierto === (dato === true)) return; editorAbierto = dato === true; recolocar(); },
   escGlobal: (dato) => { escDelJuego(dato === true && !!capa && !capa.isDestroyed() && capa.isFocused() && !enPausa); },
   tecla: async (dato) => { const d = elegido(); if (d && TECLAS[dato]) await adb.tecla(d.serial, TECLAS[dato]); },
   captura: async () => {
@@ -580,6 +604,8 @@ function abrirVentana() {
   ventana.on('closed', () => { ventana = null; });
 }
 
+// Windows puede dar por tapada la capa transparente y dejar de atenderla a su ritmo: aquí no se quiere eso.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (ventana) { if (ventana.isMinimized()) ventana.restore(); ventana.focus(); } });
@@ -588,7 +614,7 @@ else {
     cargarAjustes();
     ipcMain.handle('orden', async (evento, orden, dato) => {
       const desdeCapa = esDe(evento, capa);
-      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego', 'escGlobal'].includes(orden))) return { error: 'No permitido.' };
+      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego', 'editor', 'escGlobal'].includes(orden))) return { error: 'No permitido.' };
       if (!Object.hasOwn(ORDENES, orden)) return { error: 'Orden desconocida.' };
       try { return { dato: await ORDENES[orden](dato) }; } catch (e) { return { error: e.message || 'Algo falló.' }; }
     });

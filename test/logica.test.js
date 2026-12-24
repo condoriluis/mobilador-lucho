@@ -160,3 +160,20 @@ test('la tecla maestra es una sola para todos los perfiles', () => {
   for (const mala of ['Mouse0', 'F11', a.atajoEditar, '', 7]) assert.equal(sanear({ teclaMaestra: mala }, a).teclaMaestra, 'CapsLock');
   assert.equal(sanear({ perfil: 0 }, a).teclaMaestra, 'CapsLock'); assert.equal(sanear(JSON.parse(JSON.stringify(a))).teclaMaestra, 'CapsLock'); assert.equal(sanear({}).teclaMaestra, 'AltLeft');
 });
+
+test('adb directo: habla con su servidor sin lanzar programas', async () => {
+  const net = require('node:net'); const { directo, leerPing, leerDispositivos } = require('../electron/adb'); const visto = [];
+  const srv = net.createServer((s) => { let b = ''; s.on('error', () => {}); s.on('data', (d) => { b += d; for (;;) { const n = parseInt(b.slice(0, 4), 16); if (!(n > 0) || b.length < 4 + n) return; const q = b.slice(4, 4 + n); b = b.slice(4 + n); visto.push(q);
+    if (q === 'host:devices-l') s.end('OKAY0043ABC123                 device product:x model:Mi_Phone transport_id:1\n'); else if (q.startsWith('host:transport:')) s.write(q.endsWith('MAL') ? 'FAIL0004nope' : 'OKAY'); else { s.write('OK'); setTimeout(() => s.end('AY64 bytes: time=38.6 ms\n'), 5); } } }); });
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); process.env.ANDROID_ADB_SERVER_PORT = String(srv.address().port);
+  assert.equal(leerPing(await directo(['host:transport:ABC123', 'shell:ping'])), 39); assert.deepEqual(visto, ['host:transport:ABC123', 'shell:ping']);
+  const [d] = leerDispositivos(`lista\n${(await directo(['host:devices-l'])).slice(4)}`); assert.equal(d.serial, 'ABC123'); assert.equal(d.modelo, 'Mi Phone');
+  await assert.rejects(directo(['host:transport:MAL', 'shell:x'])); srv.close(); await assert.rejects(directo(['host:devices-l']));
+  delete process.env.ANDROID_ADB_SERVER_PORT; assert.equal(leerPing('100% packet loss'), null);
+});
+
+test('controles nuevos: se guardan completos y con límites', () => {
+  const { sanear } = require('../electron/ajustes');
+  const t = sanear({ perfiles: [{ nombre: 'A', teclas: [{ tipo: 'deslizar', x: 50, y: 50, radio: 99, derecha: 'KeyK', arriba: '<x>' }, { tipo: 'zoom', x: 10, y: 10, acercar: 'KeyO' }, { tipo: 'repetido', x: 1, y: 1, tecla: 'KeyT', veces: 500 }, { tipo: 'libre', x: 1, y: 1, tecla: 'KeyV' }, { tipo: 'mira', x: 60, y: 40, arrastre: true }, { tipo: 'raro', x: 1, y: 1 }] }] }).perfiles[0].teclas;
+  assert.equal(t.length, 5); assert.deepEqual([t[0].radio, t[0].derecha, t[0].arriba], [40, 'KeyK', '']); assert.deepEqual([t[1].radio, t[1].alejar], [14, '']); assert.equal(t[2].veces, 20); assert.equal(t[3].tecla, 'KeyV'); assert.equal(t[4].arrastre, true);
+});

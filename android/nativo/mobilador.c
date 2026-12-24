@@ -32,7 +32,7 @@
 #include <arpa/inet.h>
 #include <linux/input.h>
 
-#define VERSION "3"             // súbela si cambian las órdenes: la app pide activar de nuevo un servicio viejo
+#define VERSION "4"             // súbela si cambian las órdenes: la app pide activar de nuevo un servicio viejo
 #ifndef APP_PROCESS
 #define APP_PROCESS "/system/bin/app_process"
 #endif
@@ -54,7 +54,8 @@
 #define MOVER 2
 
 enum { TOQUE = 1, PALANCA, MIRA, MACRO };
-enum { T_PALANCA = 1, T_MACRO, T_MIRA, T_PULSO, T_ENVIO, T_REPOSO, T_PUNTERO };
+enum { T_PALANCA = 1, T_MACRO, T_MIRA, T_PULSO, T_ENVIO, T_REPOSO, T_PUNTERO, T_SALIDA };
+#define CUADRO_MS 24          // un cuadro del juego, con margen para los que van a 45 o 60 FPS
 #define MAESTRA_MS 300
 #define DEDO_CURSOR 1         // los de los controles empiezan en 40
 
@@ -64,7 +65,7 @@ typedef struct {
   int invertir, secuencia, pausa, repetir, npuntos;
   double px[MAX_PUNTOS], py[MAX_PUNTOS];
   // estado
-  int pulsado, activa, lista, turno, corriendo, viva;
+  int saliendo, pulsado, activa, lista, turno, corriendo, viva;
   double ax, ay, ox, oy;                // dónde está el dedo y adónde va
 } Control;
 
@@ -144,14 +145,23 @@ static void luego(int ms, int tipo, int control, int paso, int turno) {
 }
 
 // ---------- palanca ----------
-// Un dedo real no salta del centro al borde: lo recorre. Aquí también, en tres pasos muy rápidos.
-static const double RAMPA[] = { 0.45, 0.8, 1.0 };
-#define RAMPA_MS 9
+// El dedo se apoya en el centro y espera ahí un cuadro del juego antes de salir: si apoyarlo y llevarlo al borde caen en el
+// mismo cuadro, el juego toma el borde como centro y el personaje no se mueve. Al soltar vuelve al centro y se levanta un
+// poco después: si se pulsa otra dirección enseguida, sale desde ahí sin apoyarse de nuevo.
+static const double RAMPA[] = { 0.6, 1.0 };
+#define RAMPA_MS 8
+#define SALIDA_MS 90
 static void soltar_palanca(int c) {
   Control *p = &controles[c];
+  p->saliendo = 0;
   if (!p->activa) return;
   p->activa = 0; p->lista = 0;
   tocar(ARRIBA, dedo_de(c, 0), p->ax, p->ay);
+}
+static void ir_palanca(int c, double x, double y) {
+  Control *p = &controles[c];
+  p->ox = x; p->oy = y;
+  if (p->lista) { p->ax = x; p->ay = y; tocar(MOVER, dedo_de(c, 0), x, y); } // si aún arranca, ya va hacia el sitio nuevo
 }
 /** De dos direcciones contrarias manda la última pulsada. */
 static int gana(int una, int otra) { int a = esta(una), b = esta(otra); return a != b ? a - b : !a ? 0 : orden_de[una] > orden_de[otra] ? 1 : -1; }
@@ -160,16 +170,22 @@ static void mover_palancas(void) {
     Control *p = &controles[c];
     if (p->tipo != PALANCA) continue;
     int dx = gana(p->derecha, p->izquierda), dy = gana(p->abajo, p->arriba);
-    if (!dx && !dy) { soltar_palanca(c); continue; }
+    if (!dx && !dy) {
+      if (!p->activa || p->saliendo) continue;
+      static int salidas;
+      ir_palanca(c, p->x, p->y);
+      p->saliendo = ++salidas;
+      luego(SALIDA_MS, T_SALIDA, c, 0, p->saliendo);
+      continue;
+    }
+    p->saliendo = 0;
     double largo = dx && dy ? 1.41421356 : 1.0, proporcion = (double)alto / ancho;
     double x = p->x + dx / largo * p->radio * proporcion, y = p->y + dy / largo * p->radio;
     if (p->activa && p->ox == x && p->oy == y) continue;
-    p->ox = x; p->oy = y;
-    if (!p->activa) {
-      p->activa = 1; p->lista = 0; p->ax = p->x; p->ay = p->y; p->turno++;
-      tocar(ABAJO, dedo_de(c, 0), p->x, p->y);
-      luego(RAMPA_MS, T_PALANCA, c, 0, p->turno);
-    } else if (p->lista) { p->ax = x; p->ay = y; tocar(MOVER, dedo_de(c, 0), x, y); }
+    if (p->activa) { ir_palanca(c, x, y); continue; }
+    p->ox = x; p->oy = y; p->activa = 1; p->lista = 0; p->ax = p->x; p->ay = p->y; p->turno++;
+    tocar(ABAJO, dedo_de(c, 0), p->x, p->y);
+    luego(CUADRO_MS, T_PALANCA, c, 0, p->turno);
   }
 }
 static void paso_palanca(Tarea *t) {
@@ -178,7 +194,7 @@ static void paso_palanca(Tarea *t) {
   double f = RAMPA[t->paso];
   p->ax = p->x + (p->ox - p->x) * f; p->ay = p->y + (p->oy - p->y) * f;
   tocar(MOVER, dedo_de(t->control, 0), p->ax, p->ay);
-  if (t->paso + 1 < 3) luego(RAMPA_MS, T_PALANCA, t->control, t->paso + 1, t->turno); else p->lista = 1;
+  if (t->paso + 1 < 2) luego(RAMPA_MS, T_PALANCA, t->control, t->paso + 1, t->turno); else p->lista = 1;
 }
 
 // ---------- botones y macros ----------
@@ -223,27 +239,37 @@ static void por_tecla(int tecla, int abajo) {
 // - Al volver, la pausa dura más que un cuadro del juego y el dedo nuevo lleva otro número: así el juego no confunde la
 //   vuelta con un arrastre hacia atrás. Lo que se mueva el mouse mientras tanto se guarda y se aplica después.
 #define MIRA_CADA_MS 7        // unos 140 por segundo, como una pantalla táctil: más solo le quita cuadros al juego
-#define MIRA_PAUSA_MS 18
-#define MIRA_ASIENTO_MS 8
-#define MIRA_REPOSO_MS 220
-#define MIRA_REPOSO_LEJOS 0.22
+#define MIRA_PAUSA_MS 20
+#define MIRA_ASIENTO_MS 20
+#define MIRA_REPARTO 5         // en cuántos envíos se reparte lo que se movió el mouse durante la vuelta
+#define MIRA_REPOSO_MS 160
+#define MIRA_REPOSO_LEJOS 0.14
 #define MIRA_MIN_X 0.03
 #define MIRA_MAX_X 0.97
 #define MIRA_MIN_Y 0.05
 #define MIRA_MAX_Y 0.95
 static int64_t mira_enviada;
-static int mira_programada, reposo_programado, mira_vez;
+static int mira_programada, reposo_programado, mira_vez, reparto;
 static unsigned semilla = 12345;
 static double azar(void) { semilla = semilla * 1103515245u + 12345u; return ((semilla >> 16) & 0x7fff) / 32768.0 - 0.5; }
 static uint64_t dedo_mira(void) { return dedo_de(indice_mira, mira_vez); }
-static void empezar_mira(void) {
+/** Apoya el dedo de la mira; con dirección, corrido hacia ella para tener más recorrido, sin caer sobre otro control. */
+static void apoyar_mira(int sx, int sy) {
   if (indice_mira < 0) return;
   Control *m = &controles[indice_mira];
   if (m->activa) return;
+  double x = m->x, y = m->y, prop = (double)ancho / alto;
+  static const double PARTES[] = { 1, 0.66, 0.33 };
+  for (int i = 0; (sx || sy) && i < 3; i++) {
+    double nx = m->x + sx * 0.14 * PARTES[i], ny = m->y + sy * 0.20 * PARTES[i]; int libre = nx >= (m->x >= 0.5 ? 0.52 : 0.04) && nx <= 0.94 && ny >= 0.10 && ny <= 0.88;
+    for (int c = 0; c < ncontroles && libre; c++) if (c != indice_mira) { double lx = (controles[c].x - nx) * prop, ly = controles[c].y - ny, d = 0.09 + controles[c].radio; if (lx * lx + ly * ly < d * d) libre = 0; }
+    if (libre) { x = nx; y = ny; break; }
+  }
   m->activa = 1; mira_vez = !mira_vez;
-  m->ax = limite(m->x + azar() * 0.006, MIRA_MIN_X, MIRA_MAX_X); m->ay = limite(m->y + azar() * 0.006, MIRA_MIN_Y, MIRA_MAX_Y); // un punto apenas distinto cada vez
+  m->ax = limite(x + azar() * 0.006, MIRA_MIN_X, MIRA_MAX_X); m->ay = limite(y + azar() * 0.006, MIRA_MIN_Y, MIRA_MAX_Y); // un punto apenas distinto cada vez
   tocar(ABAJO, dedo_mira(), m->ax, m->ay);
 }
+static void empezar_mira(void) { apoyar_mira(0, 0); }
 static void soltar_mira(void) {
   if (indice_mira < 0) return;
   Control *m = &controles[indice_mira];
@@ -265,13 +291,16 @@ static void enviar_mira(void) {
   Control *m = &controles[indice_mira];
   empezar_mira();
   // 1280 cuentas del mouse recorren la pantalla de lado a lado con la sensibilidad al 50 %.
-  double dx = pend_x / 1280.0 * (m->sx / 50.0);
-  double dy = pend_y / 1280.0 * ((double)ancho / alto) * (m->sy / 50.0) * (m->invertir ? -1 : 1);
+  double parte = reparto > 1 ? 1.0 / reparto : 1, mx = pend_x * parte, my = pend_y * parte;
+  if (reparto) reparto--;
+  double dx = mx / 1280.0 * (m->sx / 50.0);
+  double dy = my / 1280.0 * ((double)ancho / alto) * (m->sy / 50.0) * (m->invertir ? -1 : 1);
   double fx = cabe(m->ax, dx, MIRA_MIN_X, MIRA_MAX_X), fy = cabe(m->ay, dy, MIRA_MIN_Y, MIRA_MAX_Y), f = fx < fy ? fx : fy;
   m->ax = limite(m->ax + dx * f, MIRA_MIN_X, MIRA_MAX_X); m->ay = limite(m->ay + dy * f, MIRA_MIN_Y, MIRA_MAX_Y);
   if (f > 0) tocar(MOVER, dedo_mira(), m->ax, m->ay);
-  if (f < 1) { pend_x *= 1 - f; pend_y *= 1 - f; recentrar(); return; } // el resto se aplica después de volver
-  pend_x = pend_y = 0;
+  if (parte == 1 && f == 1) pend_x = pend_y = 0; else { pend_x -= mx * f; pend_y -= my * f; }
+  if (f < 1) { recentrar(); return; } // el resto se aplica después de volver
+  if (parte < 1 && !mira_programada) { mira_programada = 1; luego(MIRA_CADA_MS, T_ENVIO, 0, 0, 0); }
   if (!reposo_programado) { reposo_programado = 1; luego(MIRA_REPOSO_MS, T_REPOSO, 0, 0, 0); }
 }
 /** El mouse lleva un momento quieto: si el dedo quedó lejos, se devuelve al centro ahora. */
@@ -281,6 +310,7 @@ static void reposo(void) {
   Control *m = &controles[indice_mira];
   int falta = (int)(MIRA_REPOSO_MS - (ahora() - mira_enviada));
   if (falta > 0) { reposo_programado = 1; luego(falta, T_REPOSO, 0, 0, 0); return; }
+  for (int c = 0; c < ncontroles; c++) if (controles[c].pulsado) { reposo_programado = 1; luego(MIRA_REPOSO_MS, T_REPOSO, 0, 0, 0); return; } // disparando no se levanta
   double lx = m->ax - m->x, ly = m->ay - m->y;
   if (m->activa && lx * lx + ly * ly > MIRA_REPOSO_LEJOS * MIRA_REPOSO_LEJOS) recentrar();
 }
@@ -331,9 +361,9 @@ static void desplazar(int direccion) {
 // ---------- estado general ----------
 static void reservas(void);
 static void soltar_todo(void) {
-  for (int c = 0; c < ncontroles; c++) { controles[c].viva = 0; controles[c].corriendo = 0; controles[c].pulsado = 0; controles[c].activa = 0; controles[c].lista = 0; controles[c].turno++; }
+  for (int c = 0; c < ncontroles; c++) { controles[c].viva = 0; controles[c].corriendo = 0; controles[c].pulsado = 0; controles[c].activa = 0; controles[c].lista = 0; controles[c].saliendo = 0; controles[c].turno++; }
   while (ndedos > 0) tocar(ARRIBA, dedos[0].id, 0, 0);
-  ntareas = 0; recentrando = 0; pend_x = pend_y = 0; mira_programada = reposo_programado = cur_programado = cur_abajo = 0;
+  ntareas = 0; recentrando = 0; pend_x = pend_y = 0; mira_programada = reposo_programado = cur_programado = cur_abajo = reparto = 0;
   memset(pulsadas, 0, sizeof pulsadas);
 }
 static void poner_mira(int si) {
@@ -387,12 +417,16 @@ static void correr_tareas(void) {
     if (tareas[i].cuando > t) { i++; continue; }
     Tarea x = tareas[i]; tareas[i] = tareas[--ntareas];
     if (x.tipo == T_PALANCA) paso_palanca(&x);
+    else if (x.tipo == T_SALIDA) { if (controles[x.control].saliendo == x.turno) soltar_palanca(x.control); }
     else if (x.tipo == T_MACRO) paso_macro(&x);
     else if (x.tipo == T_MIRA) { // paso 0: el dedo vuelve a apoyarse; paso 1: ya asentado, sigue el movimiento
       if (!recentrando) { /* se canceló */ }
       else if (!apuntando || !activo) recentrando = 0;
-      else if (x.paso == 0) { empezar_mira(); luego(MIRA_ASIENTO_MS, T_MIRA, 0, 1, 0); }
-      else { recentrando = 0; enviar_mira(); }
+      else if (x.paso == 0) {
+        double h = pend_x < 0 ? -pend_x : pend_x, v = pend_y < 0 ? -pend_y : pend_y; int inv = indice_mira >= 0 && controles[indice_mira].invertir ? -1 : 1;
+        apoyar_mira(h > 2 && h > v * 0.4 ? (pend_x > 0 ? -1 : 1) : 0, v > 2 && v > h * 0.4 ? (pend_y > 0 ? -1 : 1) * inv : 0);
+        luego(MIRA_ASIENTO_MS, T_MIRA, 0, 1, 0); }
+      else { recentrando = 0; reparto = MIRA_REPARTO; enviar_mira(); }
     }
     else if (x.tipo == T_ENVIO) { mira_programada = 0; enviar_mira(); }
     else if (x.tipo == T_REPOSO) reposo();

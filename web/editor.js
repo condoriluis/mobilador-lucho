@@ -8,10 +8,55 @@
 
 const escaparHtml = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** Los controles que se pueden poner: tipo, nombre y dibujo (20 × 20, de trazo). */
+const CONTROLES = [
+  ['toque', 'Tocar', 'M10 4a6 6 0 1 0 0 12a6 6 0 1 0 0-12'],
+  ['repetido', 'Repetir', 'M10 7a3 3 0 1 0 0 6a3 3 0 1 0 0-6M10 3a7 7 0 1 0 0 14a7 7 0 1 0 0-14'],
+  ['palanca', 'Caminar', 'M8 3h4v5h5v4h-5v5h-4v-5h-5v-4h5z'],
+  ['mira', 'Apuntar', 'M10 5a5 5 0 1 0 0 10a5 5 0 1 0 0-10M10 2v5M10 13v5M2 10h5M13 10h5'],
+  ['disparo', 'Disparar', 'M6 8a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0zM6 9h8M10 4v5'],
+  ['libre', 'Mirar libre', 'M2.500 10c3-5 12-5 15 0c-3 5-12 5-15 0zM10 8a2 2 0 1 0 0 4a2 2 0 1 0 0-4'],
+  ['deslizar', 'Deslizar', 'M3 10h14M6 7l-3 3l3 3M14 7l3 3l-3 3'],
+  ['zoom', 'Zoom', 'M12 8l5-5M13 3h4v4M8 12l-5 5M7 17h-4v-4'],
+  ['macro', 'Macro', 'M7 6l-4 4l4 4M13 6l4 4l-4 4M11 4l-2 12'],
+];
+const dibujoControl = (d) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`;
+const htmlPaleta = (dato) => CONTROLES.map(([t, n, d]) => `<button type="button" ${dato}="${t}">${dibujoControl(d)}<span>${n}</span></button>`).join('');
+/** Los que llevan una sola tecla. */
+const conTecla = (k) => ['toque', 'repetido', 'macro', 'libre'].includes(k.tipo);
+const LADOS = { palanca: ['arriba', 'izquierda', 'abajo', 'derecha'], deslizar: ['arriba', 'izquierda', 'abajo', 'derecha'], zoom: ['acercar', 'alejar'] };
+const CAMPOS = { arriba: 'Arriba', abajo: 'Abajo', izquierda: 'Izquierda', derecha: 'Derecha', acercar: 'Acercar', alejar: 'Alejar' };
+
+/** El nombre de una tecla; los tres botones del mouse, además, con su dibujo. */
+function htmlTecla(codigo) {
+  const n = { Mouse0: 'M10 9h-4v-1a4 4 0 0 1 4-4z', Mouse1: 'M9 5h2v4h-2z', Mouse2: 'M10 9h4v-1a4 4 0 0 0-4-4z' }[codigo];
+  if (!n) return escaparHtml(nombreTecla(codigo));
+  return `<svg class="raton" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0zM6 9h8M10 4v5"/><path class="lleno" d="${n}"/></svg><span class="solo-lector">${escaparHtml(nombreTecla(codigo))}</span>`;
+}
+/** Lo que va dentro de cada control. Con `edita`, sus teclas se pueden pulsar una a una y salen los ajustes rápidos. */
+function htmlFicha(k, { edita = false, escucha = '', cursor = '' } = {}) {
+  const pieza = (campo, codigo, clase = '') => `<b class="pieza ${clase}${escucha === campo ? ' esperando' : ''}" ${edita ? `data-campo="${campo}" title="${CAMPOS[campo] || 'Tecla maestra'}"` : ''}>${escucha === campo ? '…' : codigo ? htmlTecla(codigo) : '+'}</b>`;
+  const tirador = edita ? '<s class="tirador" title="Cambiar el tamaño"></s>' : '';
+  if (LADOS[k.tipo]) {
+    const centro = k.tipo === 'deslizar' ? '<svg class="centro" viewBox="0 0 40 40" aria-hidden="true"><path d="M4 20h32M20 4v32M9 15l-5 5l5 5M31 15l5 5l-5 5M15 9l5-5l5 5M15 31l5 5l5-5"/></svg>'
+      : k.tipo === 'zoom' ? '<svg class="centro" viewBox="0 0 40 40" aria-hidden="true"><path d="M24 16l11-11M26 5h9v9M16 24l-11 11M14 35h-9v-9"/></svg>' : '';
+    return centro + LADOS[k.tipo].filter((c) => edita || k[c]).map((c) => pieza(c, k[c], c)).join('') + tirador;
+  }
+  if (k.tipo === 'mira') {
+    const eje = (campo, letra) => `<span class="eje"><s data-paso="${campo}" data-d="1" title="Subir ${letra}">▴</s><em>${letra} ${(k[campo] / 50).toFixed(2)}</em><s data-paso="${campo}" data-d="-1" title="Bajar ${letra}">▾</s></span>`;
+    return `${eje('sx', 'X')}<span class="cruz">${pieza('cursor', cursor)}</span>${eje('sy', 'Y')}`;
+  }
+  const marca = { repetido: 'M10 7a3 3 0 1 0 0 6a3 3 0 1 0 0-6', libre: CONTROLES[5][2], macro: CONTROLES[8][2] }[k.tipo];
+  return (escucha === 'tecla' ? '…' : htmlTecla(k.tecla)) + (marca ? `<i class="insignia">${dibujoControl(marca)}</i>` : '');
+}
+
 /** Completa los datos que cada tipo necesita, conservando los que ya tenga. */
 function completarTecla(k) {
-  if (k.tipo === 'toque' || k.tipo === 'macro') k.tecla ??= '';
+  if (conTecla(k)) k.tecla ??= '';
   if (k.tipo === 'palanca') Object.assign(k, { radio: k.radio ?? 11, arriba: k.arriba ?? 'KeyW', abajo: k.abajo ?? 'KeyS', izquierda: k.izquierda ?? 'KeyA', derecha: k.derecha ?? 'KeyD' });
+  if (k.tipo === 'deslizar') Object.assign(k, { radio: k.radio ?? 14, arriba: k.arriba ?? '', abajo: k.abajo ?? '', izquierda: k.izquierda ?? '', derecha: k.derecha ?? '' });
+  if (k.tipo === 'zoom') Object.assign(k, { radio: k.radio ?? 14, acercar: k.acercar ?? '', alejar: k.alejar ?? '' });
+  if (k.tipo === 'repetido') k.veces ??= 8;
   if (k.tipo === 'mira') Object.assign(k, { sx: k.sx ?? 50, sy: k.sy ?? 45, invertir: k.invertir ?? false });
   if (k.tipo === 'macro') Object.assign(k, { modo: k.modo ?? 'juntos', pausa: k.pausa ?? 80, repetir: k.repetir ?? false, puntos: k.puntos ?? [] });
   return k;
@@ -23,7 +68,8 @@ class EditorTeclas {
     this.alPintar = alPintar;
     this.leer = leer; this.escribir = escribir; this.reservadas = reservadas;
     this.aviso = ''; this.nuevo = -1; this.clicAnterior = null;
-    this.sel = 0; this.escucha = ''; this.arrastre = null; this.escena = null; this.panel = null;
+    this.sel = -1; this.escucha = ''; this.arrastre = null; this.pasando = 0;
+    for (const fin of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(fin, () => { clearTimeout(this.pasando); this.pasando = 0; }); this.escena = null; this.panel = null;
     document.addEventListener('keydown', (e) => this.alTeclear(e), true);
     // Mientras se espera una tecla también vale cualquier botón del mouse o la rueda.
     // (Cada pulsación nueva empieza de cero: lo que hubiera que ignorar era solo del clic anterior.)
@@ -33,7 +79,7 @@ class EditorTeclas {
     document.addEventListener('auxclick', (e) => { if (this.tragarClic) { this.tragarClic = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     document.addEventListener('contextmenu', (e) => { if (this.sinMenu) { this.sinMenu = false; e.preventDefault(); } }, true);
   }
-  get ocupado() { return !!this.escucha || !!this.arrastre; }
+  get ocupado() { return !!this.escucha || !!this.arrastre || !!this.pasando; }
 
   /** Conecta el editor a un mapa (donde van las fichas) y a un panel (los datos del botón elegido). */
   montar(escena, panel) {
@@ -63,11 +109,20 @@ class EditorTeclas {
   }
   /** Añade un control en ese punto del mapa. Con `pedirTecla`, queda esperando la tecla que lo activará. */
   anadir(tipo, x = 50, y = 50, pedirTecla = false) {
-    const nombre = { toque: 'Botón', palanca: 'Moverse', mira: 'Apuntar', macro: 'Macro' }[tipo];
+    if (tipo === 'mira' && this.mira() >= 0) { this.sel = this.mira(); this.escucha = ''; return this.pintar(); } // solo hay una
+    this.verAjustes = false; // recién puesto: lo normal es seguir añadiendo
+    const disparo = tipo === 'disparo'; if (disparo) tipo = 'toque';
+    const nombre = disparo ? 'Disparar' : { toque: 'Botón', palanca: 'Moverse', mira: 'Apuntar' }[tipo] || CONTROLES.find((c) => c[0] === tipo)[1];
     this.aviso = '';
-    this.escucha = pedirTecla && (tipo === 'toque' || tipo === 'macro') ? 'tecla' : '';
+    const nuevo = completarTecla({ tipo, nombre, ...(disparo ? { tecla: 'Mouse0' } : {}) });
+    this.escucha = pedirTecla && conTecla(nuevo) && !nuevo.tecla ? 'tecla' : '';
     const lugar = (v, min, max) => Math.round(Math.min(max, Math.max(min, v)) * 10) / 10;
-    this.cambiar((p) => { this.sel = p.teclas.push(completarTecla({ tipo, nombre, x: lugar(x, 2, 98), y: lugar(y, 4, 96) })) - 1; this.nuevo = this.escucha ? this.sel : -1; });
+    this.cambiar((p) => {
+      // Apuntar sin nada que dispare no sirve de mucho: se pone también el disparo, aparte, para llevarlo a su botón.
+      if (tipo === 'mira' && !p.teclas.some((k) => k.tecla === 'Mouse0')) p.teclas.push({ tipo: 'toque', nombre: 'Disparar', tecla: 'Mouse0', x: 82, y: 68 });
+      this.sel = p.teclas.push({ ...nuevo, x: lugar(x, 2, 98), y: lugar(y, 4, 96) }) - 1;
+      this.nuevo = this.escucha ? this.sel : -1;
+    });
   }
   quitar(i) { this.escucha = ''; this.nuevo = -1; this.aviso = ''; this.cambiar((p) => { p.teclas.splice(i, 1); this.sel = -1; }); }
   /** Deja de esperar la tecla sin redibujar, para no interrumpir lo que se esté tocando. */
@@ -75,22 +130,26 @@ class EditorTeclas {
     this.escucha = ''; this.nuevo = -1; this.aviso = '';
     const p = this.leer(), k = p.teclas[this.sel];
     this.panel.querySelectorAll('.capta[aria-pressed=true]').forEach((b) => { b.setAttribute('aria-pressed', 'false'); b.textContent = `${b.dataset.t}: ${nombreTecla(b.dataset.v === 'cursor' ? p.cursor : k && k[b.dataset.v])}`; });
-    this.escena.querySelectorAll('.ficha.esperando').forEach((f) => { f.classList.remove('esperando'); f.textContent = nombreTecla(k && k.tecla); });
+    this.escena.querySelectorAll('.ficha.esperando').forEach((f) => { f.classList.remove('esperando'); if (k) f.innerHTML = htmlFicha(k, { edita: true, cursor: p.cursor }); });
+    this.escena.querySelectorAll('.pieza.esperando').forEach((f) => { f.classList.remove('esperando'); const c = f.dataset.campo; f.innerHTML = htmlTecla(c === 'cursor' ? p.cursor : k && k[c]); });
   }
   /** Índice de la mira del perfil, o -1: solo puede haber una. */
   mira() { return this.leer().teclas.findIndex((k) => k.tipo === 'mira'); }
 
   // ---------- dibujo ----------
   ficha(k, i, punto) {
-    const f = document.createElement('button');
-    f.type = 'button';
+    // Un `div` y no un botón: dentro van piezas que también se pulsan (cada tecla, las flechas de X e Y, el tamaño).
+    const f = document.createElement('div');
+    f.setAttribute('role', 'button'); f.tabIndex = -1;
     f.className = `ficha ${punto < 0 ? k.tipo : 'punto'}`;
     f.dataset.i = i; f.dataset.p = punto;
     const lugar = punto < 0 ? k : k.puntos[punto];
     f.style.left = `${lugar.x}%`; f.style.top = `${lugar.y}%`;
-    if (k.tipo === 'palanca') f.style.height = `${k.radio * 2}%`;
-    f.textContent = punto >= 0 ? String(punto + 2) : k.tipo === 'palanca' ? [k.arriba, k.izquierda, k.abajo, k.derecha].map(nombreTecla).join(' ') : k.tipo === 'mira' ? 'Mira' : nombreTecla(k.tecla);
-    if (punto < 0 && i === this.sel && this.escucha === 'tecla') { f.classList.add('esperando'); f.textContent = '…'; }
+    if (LADOS[k.tipo]) f.style.height = `${k.radio * 2}%`;
+    const escucha = i === this.sel ? this.escucha : '';
+    if (punto >= 0) f.textContent = String(punto + 2);
+    else f.innerHTML = htmlFicha(k, { edita: true, escucha, cursor: this.leer().cursor });
+    if (punto < 0 && escucha === 'tecla') f.classList.add('esperando');
     f.setAttribute('aria-pressed', String(i === this.sel));
     f.setAttribute('aria-label', punto < 0 ? k.nombre : `${k.nombre}, punto ${punto + 2}`);
     return f;
@@ -109,7 +168,9 @@ class EditorTeclas {
     if (elegido) {
       const x = document.createElement('button');
       x.type = 'button'; x.className = 'quitar'; x.textContent = '×'; x.title = 'Quitar'; x.setAttribute('aria-label', `Quitar ${elegido.nombre}`);
-      x.style.left = `${elegido.x}%`; x.style.top = `${elegido.y}%`;
+      const c = this.escena.getBoundingClientRect(), r = LADOS[elegido.tipo] ? elegido.radio * 0.72 : 0;
+      x.style.left = `${elegido.x + (r * c.height) / c.width}%`; x.style.top = `${elegido.y - r}%`;
+      if (elegido.tipo === 'mira') x.classList.add('de-mira');
       this.escena.append(x);
     }
     const foco = document.activeElement && this.panel.contains(document.activeElement) ? document.activeElement.id : '';
@@ -120,28 +181,24 @@ class EditorTeclas {
 
   htmlPanel(p) {
     const k = p.teclas[this.sel];
-    if (!k) return '<p class="ayuda"><b>Doble clic</b> en el mapa para añadir un botón.</p>';
+    if (!k) return '';
     const captar = (campo, titulo) => `<button type="button" class="boton capta" data-e="escucha" data-v="${campo}" data-t="${titulo}" aria-pressed="${this.escucha === campo}">${titulo}: ${this.escucha === campo ? 'pulsa una tecla…' : escaparHtml(nombreTecla(campo === 'cursor' ? p.cursor : k[campo]))}</button>`;
     const rango = (campo, titulo, min, max, paso, u) => `<div class="nombre">${titulo}</div><div class="rango"><input type="range" aria-label="${titulo}" min="${min}" max="${max}" step="${paso}" value="${k[campo]}" data-c="${campo}" data-u="${u}"><output>${k[campo]}${u}</output></div>`;
-    const raton = this.escucha === 'tecla' ? '<p class="ayuda">Clic en el botón del mapa para usar el clic izquierdo.</p>' : '';
-    const usan = (o) => [o.tecla, o.arriba, o.abajo, o.izquierda, o.derecha].filter(Boolean);
-    const mias = usan(k), otra = p.teclas.find((o, i) => i !== this.sel && usan(o).some((t) => mias.includes(t)));
-    let cuerpo = '';
-    if (k.tipo === 'toque') cuerpo = captar('tecla', 'Tecla') + raton;
-    if (k.tipo === 'palanca') cuerpo = captar('arriba', 'Arriba') + captar('abajo', 'Abajo') + captar('izquierda', 'Izquierda') + captar('derecha', 'Derecha') + rango('radio', 'Recorrido', 3, 30, 1, ' %');
-    if (k.tipo === 'mira') cuerpo = '' + captar('cursor', 'Tecla maestra') + rango('sx', 'Sensibilidad horizontal', 1, 200, 1, ' %') + rango('sy', 'Sensibilidad vertical', 1, 200, 1, ' %')
-      + `<div class="fila suelta"><div class="nombre">Invertir arriba y abajo</div><button type="button" class="sw" role="switch" aria-checked="${k.invertir === true}" aria-label="Invertir arriba y abajo" data-e="invertir"><span></span></button></div>`;
+    const sw = (campo, titulo) => `<div class="fila suelta"><div class="nombre">${titulo}</div><button type="button" class="sw" role="switch" aria-checked="${k[campo] === true}" aria-label="${titulo}" data-e="${campo}"><span></span></button></div>`;
+    const mias = [k.tecla, ...(LADOS[k.tipo] || []).map((c) => k[c])].filter(Boolean);
+    let cuerpo = conTecla(k) ? captar('tecla', 'Tecla') : '';
+    if (LADOS[k.tipo]) cuerpo = `<div class="lados">${LADOS[k.tipo].map((c) => captar(c, CAMPOS[c])).join('')}</div>` + rango('radio', 'Tamaño', ...{ palanca: [3, 30], deslizar: [5, 40], zoom: [5, 35] }[k.tipo], 1, ' %');
+    if (k.tipo === 'repetido') cuerpo += rango('veces', 'Toques por segundo', 2, 20, 1, '');
+    if (k.tipo === 'mira') cuerpo = captar('cursor', 'Tecla maestra') + rango('sx', 'Sensibilidad X', 1, 200, 1, ' %') + rango('sy', 'Sensibilidad Y', 1, 200, 1, ' %') + sw('arrastre', 'Arrastrar el disparo') + sw('invertir', 'Invertir eje Y');
     if (k.tipo === 'macro') {
-      cuerpo = `${captar('tecla', 'Tecla')}${raton}
-      <div class="seg" role="group" aria-label="Cómo toca">${[['juntos', 'Todo a la vez'], ['secuencia', 'Uno tras otro']].map(([v, t]) => `<button type="button" data-e="modo" data-v="${v}" aria-pressed="${k.modo === v}">${t}</button>`).join('')}</div>
-      ${k.modo === 'secuencia' ? `${rango('pausa', 'Pausa entre toques', 20, 1000, 10, ' ms')}<div class="fila suelta"><div class="nombre">Repetir mientras mantengo la tecla</div><button type="button" class="sw" role="switch" aria-checked="${k.repetir}" aria-label="Repetir mientras mantengo la tecla" data-e="repetir"><span></span></button></div>` : ''}
+      cuerpo += `<div class="seg" role="group" aria-label="Cómo toca">${[['juntos', 'Todo a la vez'], ['secuencia', 'Uno tras otro']].map(([v, t]) => `<button type="button" data-e="modo" data-v="${v}" aria-pressed="${k.modo === v}">${t}</button>`).join('')}</div>
+      ${k.modo === 'secuencia' ? rango('pausa', 'Pausa', 20, 1000, 10, ' ms') + sw('repetir', 'Repetir al mantener') : ''}
       <div class="nombre">Puntos: ${k.puntos.length + 1}</div>
       <div class="trio"><button type="button" class="boton" data-e="mas">Añadir punto</button><button type="button" class="boton" data-e="menos" ${k.puntos.length ? '' : 'disabled'}>Quitar el último</button></div>
 `;
     }
-    const compartida = otra ? `<p class="alerta">Comparte tecla con ${escaparHtml(otra.nombre)}.</p>` : '';
     const deMira = mias.includes(p.cursor) && p.teclas.some((t) => t.tipo === 'mira') ? '<p class="alerta">Es la tecla maestra: en el juego cambiará entre cursor y mira.</p>' : '';
-    return `<div class="editor">${this.aviso ? `<p class="alerta">${escaparHtml(this.aviso)}</p>` : ''}${cuerpo}${deMira}${compartida}
+    return `<div class="editor">${this.aviso ? `<p class="alerta">${escaparHtml(this.aviso)}</p>` : ''}${cuerpo}${deMira}
     <label for="nombre-tecla">Nombre</label><input id="nombre-tecla" type="text" maxlength="40" value="${escaparHtml(k.nombre)}" data-c="nombre">
     <button type="button" class="boton" data-e="quitar">Eliminar</button></div>`;
   }
@@ -154,8 +211,7 @@ class EditorTeclas {
     if (orden === 'escucha') { this.aviso = ''; this.nuevo = -1; this.escucha = this.escucha === v ? '' : v; return this.pintar(); }
     this.escucha = ''; this.nuevo = -1; this.aviso = '';
     if (orden === 'modo') this.cambiar((_, k) => { k.modo = v; });
-    if (orden === 'repetir') this.cambiar((_, k) => { k.repetir = !k.repetir; });
-    if (orden === 'invertir') this.cambiar((_, k) => { k.invertir = !k.invertir; });
+    if (['repetir', 'arrastre', 'invertir'].includes(orden)) this.cambiar((_, k) => { k[orden] = !k[orden]; });
     if (orden === 'mas') this.cambiar((_, k) => { const n = k.puntos.length; k.puntos.push({ x: Math.min(96, k.x + 6 * (n + 1)), y: k.y }); });
     if (orden === 'menos') this.cambiar((_, k) => { k.puntos.pop(); });
     if (orden === 'quitar') this.quitar(this.sel);
@@ -194,19 +250,36 @@ class EditorTeclas {
     const f = e.target.closest('.ficha');
     this.sobreFicha = !!f; // el clic que sigue es de esta ficha, aunque al redibujar ya sea otra
     if (!f || e.button !== 0) return;
+    const i = Number(f.dataset.i), punto = Number(f.dataset.p);
+    const paso = e.target.closest('[data-paso]');
+    if (paso) { this.sel = i; this.escucha = ''; return this.pasar(paso.dataset.paso, Number(paso.dataset.d), 380); }
+    // La pieza pulsada dice qué tecla se quiere cambiar: una dirección de la palanca, la maestra de la mira…
+    const campo = e.target.closest('[data-campo]')?.dataset.campo || (conTecla(this.leer().teclas[i]) && punto < 0 ? 'tecla' : '');
     // Si se arrastra un botón recién puesto, se le seguirá pidiendo su tecla al soltarlo.
-    const esperaba = this.escucha === 'tecla' && this.sel === Number(f.dataset.i) && f.dataset.p === '-1';
-    this.sel = Number(f.dataset.i); this.escucha = ''; this.aviso = '';
+    this.verAjustes = !campo || campo === 'tecla'; // cambiar una tecla suelta no abre los ajustes
+    const esperaba = !!campo && campo !== 'cursor' && this.escucha === campo && this.sel === i;
+    this.sel = i; this.escucha = ''; this.aviso = '';
     this.escena.querySelectorAll('.quitar').forEach((x) => x.remove());
-    this.arrastre = { f, i: this.sel, p: Number(f.dataset.p), movido: false, esperaba, x0: e.clientX, y0: e.clientY };
+    this.arrastre = { f, i, p: punto, movido: false, campo, esperaba, tamano: !!e.target.closest('.tirador'), x0: e.clientX, y0: e.clientY };
+    const k = punto < 0 ? this.leer().teclas[i] : this.leer().teclas[i].puntos[punto], c = this.escena.getBoundingClientRect();
+    // Se arrastra desde donde se agarró: el control no salta al cursor.
+    this.arrastre.difX = c.left + (k.x / 100) * c.width - e.clientX; this.arrastre.difY = c.top + (k.y / 100) * c.height - e.clientY;
     f.setPointerCapture(e.pointerId);
   }
   alMover(e) {
     const a = this.arrastre;
     if (!a || (!a.movido && Math.hypot(e.clientX - a.x0, e.clientY - a.y0) < 4)) return; // un clic con pulso no es un arrastre
     const c = this.escena.getBoundingClientRect();
-    a.x = Math.round(Math.min(98, Math.max(2, ((e.clientX - c.left) / c.width) * 100)) * 10) / 10;
-    a.y = Math.round(Math.min(96, Math.max(4, ((e.clientY - c.top) / c.height) * 100)) * 10) / 10;
+    if (a.tamano) {
+      const k = this.leer().teclas[a.i], [min, max] = { palanca: [3, 30], deslizar: [5, 40], zoom: [5, 35] }[k.tipo];
+      const cx = c.left + (k.x / 100) * c.width, cy = c.top + (k.y / 100) * c.height;
+      a.movido = true;
+      a.radio = Math.round(Math.min(max, Math.max(min, (Math.hypot(e.clientX - cx, e.clientY - cy) / c.height) * 100)));
+      a.f.style.height = `${a.radio * 2}%`;
+      return;
+    }
+    a.x = Math.round(Math.min(98, Math.max(2, ((e.clientX + a.difX - c.left) / c.width) * 100)) * 10) / 10;
+    a.y = Math.round(Math.min(96, Math.max(4, ((e.clientY + a.difY - c.top) / c.height) * 100)) * 10) / 10;
     if (!a.movido) { a.movido = true; this.alPintar(); }
     a.f.style.left = `${a.x}%`; a.f.style.top = `${a.y}%`;
   }
@@ -215,11 +288,19 @@ class EditorTeclas {
     if (!a) return;
     this.arrastre = null;
     const k = this.leer().teclas[a.i];
-    if (a.esperaba && !a.movido) { this.escucha = 'tecla'; return this.captar('Mouse0'); } // clic sobre el que espera: clic izquierdo
-    // Un clic en un botón pide su tecla nueva; si se arrastró, solo cuando aún no tiene.
-    if (k && a.p < 0 && (k.tipo === 'toque' || k.tipo === 'macro') && (!a.movido || !k.tecla)) this.escucha = 'tecla'; else this.nuevo = -1;
+    if (a.tamano) { this.nuevo = -1; return a.movido ? this.cambiar((p) => { p.teclas[a.i].radio = a.radio; }) : this.pintar(); }
+    if (a.esperaba && !a.movido) { this.escucha = a.campo; return this.captar('Mouse0'); } // clic sobre el que espera: clic izquierdo
+    // Un clic en un control pide su tecla nueva; si se arrastró, solo cuando aún no tiene.
+    if (k && a.campo && (!a.movido || (a.campo === 'tecla' && !k.tecla))) this.escucha = a.campo; else this.nuevo = -1;
     if (!a.movido) return this.pintar();
     this.cambiar((p) => { const k = p.teclas[a.i]; Object.assign(a.p < 0 ? k : k.puntos[a.p], { x: a.x, y: a.y }); });
+  }
+  /** Las flechas de X e Y: un paso por clic y, si se mantiene, sigue subiendo o bajando. */
+  pasar(campo, d, espera) {
+    const k = this.leer().teclas[this.sel];
+    if (!k) return;
+    this.cambiar((_, q) => { q[campo] = Math.min(200, Math.max(1, Math.round(q[campo]) + d)); });
+    this.pasando = setTimeout(() => this.pasar(campo, d, 45), espera);
   }
   /** Clic en el mapa: la × quita; en un sitio vacío, un clic deja de esperar y dos ponen un botón nuevo ahí. */
   alClicEnMapa(e) {

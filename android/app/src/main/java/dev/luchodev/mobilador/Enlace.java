@@ -23,7 +23,7 @@ import java.util.concurrent.Executors;
 final class Enlace {
     static final int PUERTO = 27631;
     /** Versión del servicio que entiende esta app; debe coincidir con VERSION en android/nativo/mobilador.c. */
-    private static final String SERVICIO = "HOLA 3";
+    private static final String SERVICIO = "HOLA 4";
 
     interface Oyente {
         /** Cambió algo: conexión, aparatos, mapeo o mira. */

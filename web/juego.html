@@ -18,20 +18,15 @@
   <button type="button" data-m="cerrar" aria-label="Terminar la partida" title="Terminar" class="cerrar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.500 3.500l9 9M12.500 3.500l-9 9"/></svg></button>
 </header>
 <div id="video"></div>
+<div id="datos" hidden><b data-d="fps"></b><b data-d="ping"></b><b data-d="temp"></b><b data-d="bateria"></b></div>
 <div id="guia" role="status"></div>
-<div id="barra" role="toolbar" aria-label="Edición de teclas" hidden>
-  <strong id="pista" role="status"></strong>
-  <div id="paleta" title="Púlsalo, o arrástralo a su sitio">
-    <button type="button" class="boton" data-t="palanca"><span class="ficha muestra palanca"></span>+ Palanca</button>
-    <button type="button" class="boton" data-t="mira"><span class="ficha muestra mira">+</span>+ Mira</button>
-    <button type="button" class="boton" data-t="macro"><span class="ficha muestra macro">M</span>+ Macro</button>
-  </div>
-  <button type="button" class="boton" data-b="cancelar">Cancelar</button>
-  <button type="button" class="boton principal" data-b="guardar">Guardar</button>
-</div>
 <button type="button" id="flotante" title="Configurar las teclas" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.5h13v7h-13zM4 7h1M7.500 7h1M11 7h1M5 9.500h6"/></svg>Teclas</button>
-<aside id="lateral" aria-label="Botón elegido" hidden>
+<aside id="lateral" aria-label="Editor de controles" hidden>
+  <header><button type="button" data-b="lista" title="Volver a los controles" aria-label="Volver a los controles"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3l-5 5l5 5"/></svg></button><strong id="titulo-panel">Controles</strong><button type="button" data-b="lado" title="Cambiar de lado" aria-label="Cambiar de lado"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M5 5l-3 3l3 3M11 5l3 3l-3 3"/></svg></button></header>
+  <p id="pista" role="status"></p>
+  <div id="paleta"></div>
   <div id="panel"></div>
+  <footer><button type="button" class="boton" data-b="cancelar">Cancelar</button><button type="button" class="boton principal" data-b="guardar">Guardar</button></footer>
 </aside>
 <script src="teclas.js"></script>
 <script src="editor.js"></script>

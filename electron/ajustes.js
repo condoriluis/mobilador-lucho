@@ -26,6 +26,8 @@ const ESQUEMA = {
   mando: { t: 'bool', def: false },
   grabar: { t: 'bool', def: false },
   verTeclas: { t: 'bool', def: true },
+  // FPS, ping, temperatura y batería a la vista durante la partida.
+  verDatos: { t: 'bool', def: true },
   perfil: { t: 'entero', min: 0, max: 499, def: 0 },
   // Ventana del juego con mapeo propio: tamaño (porcentaje de la pantalla) y centro. CENTRADA = aún no se ha movido.
   juegoPct: { t: 'entero', min: 30, max: 100, def: 60 },
@@ -56,7 +58,7 @@ const MODOS = {
 
 // Código de tecla como lo da el navegador (KeyW, Space, ShiftLeft) o un botón del mouse (Mouse0..Mouse4).
 const TECLA = /^[A-Za-z0-9]{1,24}$/;
-const TIPOS = ['toque', 'palanca', 'mira', 'macro'];
+const TIPOS = ['toque', 'repetido', 'palanca', 'mira', 'libre', 'macro', 'deslizar', 'zoom'];
 
 function perfilInicial() {
   const t = (nombre, tecla, x, y) => ({ tipo: 'toque', nombre, tecla, x, y });
@@ -82,13 +84,16 @@ const tecla = (v, def) => (typeof v === 'string' && TECLA.test(v) ? v : def);
 function sanearTecla(k) {
   if (!k || typeof k !== 'object' || !TIPOS.includes(k.tipo)) return null;
   const r = { tipo: k.tipo, nombre: texto(k.nombre, 40, 'Botón') || 'Botón', x: num(k.x, 0, 100, 50), y: num(k.y, 0, 100, 50) };
-  if (k.tipo === 'toque') r.tecla = tecla(k.tecla, '');
+  if (k.tipo === 'toque' || k.tipo === 'libre' || k.tipo === 'repetido') r.tecla = tecla(k.tecla, '');
+  if (k.tipo === 'repetido') r.veces = Math.round(num(k.veces, 2, 20, 8)); // toques por segundo mientras se mantiene
+  if (k.tipo === 'deslizar') { r.radio = num(k.radio, 5, 40, 14); for (const d of ['arriba', 'abajo', 'izquierda', 'derecha']) r[d] = tecla(k[d], ''); }
+  if (k.tipo === 'zoom') { r.radio = num(k.radio, 5, 35, 14); r.acercar = tecla(k.acercar, ''); r.alejar = tecla(k.alejar, ''); }
   if (k.tipo === 'palanca') {
     r.radio = num(k.radio, 3, 30, 11);
     r.arriba = tecla(k.arriba, 'KeyW'); r.abajo = tecla(k.abajo, 'KeyS');
     r.izquierda = tecla(k.izquierda, 'KeyA'); r.derecha = tecla(k.derecha, 'KeyD');
   }
-  if (k.tipo === 'mira') { r.sx = num(k.sx, 1, 200, 50); r.sy = num(k.sy, 1, 200, 45); r.invertir = k.invertir === true; }
+  if (k.tipo === 'mira') { r.sx = num(k.sx, 1, 200, 50); r.sy = num(k.sy, 1, 200, 45); r.invertir = k.invertir === true; r.arrastre = k.arrastre === true; }
   // Macro: una tecla que toca varios puntos, todos a la vez o uno tras otro.
   if (k.tipo === 'macro') {
     r.tecla = tecla(k.tecla, '');

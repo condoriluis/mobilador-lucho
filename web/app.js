@@ -71,7 +71,7 @@ function jugar() {
       <button type="button" class="boton" data-tab="celulares">Ver la guía paso a paso</button></section>`;
   }
   const caliente = b && b.temp !== null && b.temp >= a.aviso;
-  const datos = [['FPS', activa ? (E.sesion.fps ?? '…') : '–'], ['Temperatura', b && b.temp !== null ? `${b.temp} °C` : '–', caliente], ['Batería', b && b.nivel !== null ? `${b.nivel} %` : '–'], ['Conexión', d.wifi ? 'Wi-Fi' : 'USB']];
+  const datos = [['FPS', activa ? (E.sesion.fps ?? '…') : '–'], ['Temperatura', b && b.temp !== null ? `${b.temp} °C` : '–', caliente], ['Ping', activa && E.sesion.ping !== null && E.sesion.ping !== undefined ? `${E.sesion.ping} ms` : '–'], ['Batería', b && b.nivel !== null ? `${b.nivel} %` : '–'], ['Conexión', d.wifi ? 'Wi-Fi' : 'USB']];
   const resumen = [`${a.tam === '0' ? 'Resolución original' : `${a.tam} px`}`, `${a.fps} FPS`, `${{ h264: 'H.264', h265: 'H.265', av1: 'AV1' }[a.codec]} a ${a.bitrate} Mbps`, a.audio ? (a.duplicar ? 'sonido en PC y celular' : 'sonido en la PC') : 'sin sonido', a.pantallaOff ? 'pantalla del celular apagada' : 'pantalla del celular encendida'];
   const modoAhora = E.sesion.propio ? 'propio' : a.control;
   const pista = { app: 'Activa antes la app de teclas en el celular.', propio: `Jugando, ${esc(nombreTecla(a.atajoEditar))} edita las teclas.`, directo: '' }[a.control];
@@ -140,9 +140,10 @@ function editor() {
   <div class="dos">
   <section class="tarjeta ancha">
     <div class="escena" id="escena" data-proporcion="${proporcion}">${fondo ? `<img src="${fondo}" alt="">` : ''}</div>
-    <div class="acciones"><button type="button" class="boton" data-anadir="palanca">Añadir palanca</button><button type="button" class="boton" data-anadir="mira">Añadir mira</button><button type="button" class="boton" data-anadir="macro">Añadir macro</button><button type="button" class="boton" data-fondo ${ocupada === 'fondo' ? 'disabled' : ''}>${ocupada === 'fondo' ? 'Capturando…' : 'Usar la pantalla del celular'}</button></div>
+    <div class="paleta ancha">${htmlPaleta('data-anadir')}</div>
+    <div class="acciones"><button type="button" class="boton" data-fondo ${ocupada === 'fondo' ? 'disabled' : ''}>${ocupada === 'fondo' ? 'Capturando…' : 'Usar la pantalla del celular'}</button></div>
     <p class="ayuda"><b>Doble clic</b> pone un botón. Jugando, ${esc(nombreTecla(a.atajoEditar))} edita sobre el juego.</p>
-    <div class="filas borde">${fSw('verTeclas', 'Mostrar las teclas sobre el juego', '')}${fRango('opacidad', 'Opacidad de las teclas', '', 10, 100, 5, ' %')}${fSeg('ventana', 'Ventana del juego', 'F11 la cambia jugando.', [['normal', 'Ventana'], ['completa', 'Pantalla completa']])}${a.ventana === 'completa' ? '' : fRango('juegoPct', 'Tamaño de la ventana', 'Porcentaje de la pantalla. También se cambia con los botones de la barra del juego, y la ventana se mueve arrastrando esa barra.', 30, 100, 5, ' %') + fSw('ventanaViva', 'Mover y cambiar el tamaño al instante', 'La ventana del juego sigue a la barra sin cortes. Apágalo solo si la ventana se descoloca: entonces el video se reabre en cada cambio.')}</div>
+    <div class="filas borde">${fSw('verDatos', 'Mostrar FPS y ping al jugar', '')}${fSw('verTeclas', 'Mostrar las teclas sobre el juego', '')}${fRango('opacidad', 'Opacidad de las teclas', '', 10, 100, 5, ' %')}${fSeg('ventana', 'Ventana del juego', 'F11 la cambia jugando.', [['normal', 'Ventana'], ['completa', 'Pantalla completa']])}${a.ventana === 'completa' ? '' : fRango('juegoPct', 'Tamaño de la ventana', 'Porcentaje de la pantalla. También se cambia con los botones de la barra del juego, y la ventana se mueve arrastrando esa barra.', 30, 100, 5, ' %') + fSw('ventanaViva', 'Mover y cambiar el tamaño al instante', 'La ventana del juego sigue a la barra sin cortes. Apágalo solo si la ventana se descoloca: entonces el video se reabre en cada cambio.')}</div>
   </section>
   <section class="tarjeta lado" id="panel-tecla"></section></div>`;
 }
@@ -271,7 +272,7 @@ document.addEventListener('click', (e) => {
   else if (d.desconectar) pedir('desconectar', d.desconectar);
   else if ('licencias' in d) pedir('licencias');
   else if (d.escucha) { escucha = escucha === d.escucha ? '' : d.escucha; nota = ''; pintar(); }
-  else if (d.anadir) { if (d.anadir === 'mira' && editorTeclas.mira() >= 0) { editorTeclas.sel = editorTeclas.mira(); editorTeclas.pintar(); } else editorTeclas.anadir(d.anadir, 50, 50, true); }
+  else if (d.anadir) editorTeclas.anadir(d.anadir, 50, 50, true);
   else if ('fondo' in d) pedir('fondo').then((img) => { if (img) { fondo = img; pintar(); } });
   else if ('atajosBase' in d) guardar({ teclaMaestra: 'AltLeft', atajoTeclas: 'F1', atajoEditar: 'F2', atajoVolver: 'F8', atajoTerminar: 'F10', modScrcpy: 'lalt,lsuper' });
   else if ('perfilNuevo' in d) { editorTeclas.sel = -1; cambiarPerfiles((p) => p.push({ nombre: `Perfil ${p.length + 1}`, cursor: perfil().cursor, teclas: [] }) - 1); }
