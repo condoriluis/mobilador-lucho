@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, shell, dialog, utilityProcess, Menu, screen
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn, execFile } = require('node:child_process');
-const { sanear, MODOS, modoActual, CENTRADA } = require('./ajustes');
+const { sanear, ponerAlDia, MODOS, modoActual, CENTRADA } = require('./ajustes');
 const { crearAdb, ipValida, SERIAL } = require('./adb');
 const { argumentos, leerFps, fpsBajos, explicarFps, explicar, encajar, lineaCmd } = require('./scrcpy');
 const { abrirControl } = require('./control');
@@ -30,7 +30,7 @@ const estado = { dispositivos: [], bateria: null, apps: [], aviso: '', adb: true
 // ---------- ajustes ----------
 function cargarAjustes() {
   archivoAjustes = path.join(app.getPath('userData'), 'ajustes.json');
-  try { ajustes = sanear(JSON.parse(fs.readFileSync(archivoAjustes, 'utf8'))); } catch { ajustes = sanear({}); }
+  try { ajustes = sanear(ponerAlDia(JSON.parse(fs.readFileSync(archivoAjustes, 'utf8')))); } catch { ajustes = sanear({}); }
 }
 function guardarAjustes() {
   const temporal = `${archivoAjustes}.tmp`;
@@ -45,7 +45,7 @@ function elegido() {
 function foto() {
   const d = elegido();
   return { ...estado, ajustes, modo: modoActual(ajustes), elegido: d ? d.serial : '', version: paquete.version,
-    sesion: { activa: sesion.activa, fps: sesion.fps, ping: sesion.ping, serial: sesion.serial, propio: !!sesion.control } };
+    sesion: { activa: sesion.activa, fps: sesion.fps, ping: sesion.ping, imagen: sesion.imagen, serial: sesion.serial, propio: !!sesion.control } };
 }
 function avisar() { if (ventana && !ventana.isDestroyed()) ventana.webContents.send('estado', foto()); }
 function decir(texto) { estado.aviso = texto; avisar(); }
@@ -98,6 +98,7 @@ async function cuidarSesion() {
  * los toques. Si va atrasada, media pantalla queda fuera de alcance (la mira, o la S, que está abajo).
  */
 function alCambiarImagen(ancho, alto) {
+  sesion.imagen = Math.max(ancho, alto);
   if (!sesion.control || !sesion.tamano || ancho === alto) return;
   sesion.textura = true;
   const largo = Math.max(sesion.tamano.ancho, sesion.tamano.alto), corto = Math.min(sesion.tamano.ancho, sesion.tamano.alto);
@@ -395,7 +396,7 @@ async function jugar(silencio = false) {
         if (sesion.activa) terminar().then(() => decir('Se perdió la conexión que envía los toques al celular. Revisa el cable y vuelve a pulsar Jugar.'));
       });
     }
-    Object.assign(sesion, { activa: true, fps: null, ping: null, serial: d.serial, muestras: [], fpsMirado: false, saltados: 0, textura: false });
+    Object.assign(sesion, { activa: true, fps: null, ping: null, imagen: null, serial: d.serial, muestras: [], fpsMirado: false, saltados: 0, textura: false });
     abrirVideo();
     if (sesion.control) {
       abrirCapa();
@@ -445,6 +446,22 @@ async function recolocar() {
 }
 
 /** El celular giró. El marco del juego no se mueve: solo cambia de forma el video dentro de él. */
+/** Cambiar la calidad en plena partida: se abre el video de nuevo con ella, sin tocar el control ni salir del juego. */
+let relojCalidad = null;
+const claveVideo = (a) => [a.tam, a.fps, a.codec, a.bitrate].join();
+function alCambiarCalidad(antes) {
+  if (!sesion.activa || !sesion.control || claveVideo(antes) === claveVideo(ajustes)) return;
+  clearTimeout(relojCalidad);
+  relojCalidad = setTimeout(async () => { // la barra de Mbps manda muchos valores seguidos: se usa el último
+    const partida = sesion.numero;
+    if (!sesion.activa || !sesion.control) return;
+    sesion.enfriada = false; sesion.muestras = []; sesion.fpsMirado = false;
+    await cerrarVideo();
+    if (partida !== sesion.numero || !sesion.activa) return;
+    try { abrirVideo(); } catch (e) { soltar(); decir(`No se pudo reabrir el video: ${e.message}`); }
+  }, 700);
+}
+
 async function girar(tam) {
   if (tam.ancho === sesion.tamano.ancho && tam.alto === sesion.tamano.alto) return;
   if (sesion.control) sesion.control.soltarTodo(); // los dedos apoyados eran de la otra orientación
@@ -513,6 +530,7 @@ const ORDENES = {
       terminar().then(() => jugar());
       return foto();
     }
+    alCambiarCalidad(antes);
     if (capa && !capa.isDestroyed()) {
       ponerAtajo(ajustes.atajoVolver); avisarCapa(); avisarDatos();
       if (antes.juegoPct !== ajustes.juegoPct || antes.ventana !== ajustes.ventana) recolocar();
@@ -574,7 +592,7 @@ const ORDENES = {
     guardarAjustes(); avisarCapa(); avisar();
     return 'Perfil importado';
   },
-  modo: (dato) => { if (MODOS[dato]) { ajustes = sanear(MODOS[dato], ajustes); guardarAjustes(); } return foto(); },
+  modo: (dato) => { if (MODOS[dato]) { const antes = ajustes; ajustes = sanear(MODOS[dato], ajustes); guardarAjustes(); alCambiarCalidad(antes); } return foto(); },
   elegir: async (dato) => { const s = serialDe(dato); if (sesion.activa) await terminar(); ajustes.serial = s; guardarAjustes(); estado.apps = []; estado.bateria = null; return foto(); },
   jugar: async () => { await jugar(); return foto(); },
   terminar: async () => { await terminar(); return foto(); },

@@ -3,11 +3,12 @@
 
 const ESQUEMA = {
   serial: { t: 'texto', max: 80, def: '' },
-  tam: { t: 'lista', v: ['800', '1024', '1280', '1600', '1920', '0'], def: '1280' },
+  tam: { t: 'lista', v: ['800', '1024', '1280', '1600', '1920', '0'], def: '1920' },
   // Sin 45: en una pantalla de 60 Hz obliga a saltarse cuadros de forma irregular y se ve a tirones. Quien lo tuviera pasa a 60.
   fps: { t: 'lista', v: ['30', '60', '90', '120'], def: '60' },
   codec: { t: 'lista', v: ['h264', 'h265', 'av1'], def: 'h264' },
-  bitrate: { t: 'entero', min: 2, max: 30, def: 8 },
+  bitrate: { t: 'entero', min: 2, max: 60, def: 18 },
+  calidad: { t: 'entero', min: 2, max: 2, def: 2 }, // marca de los ajustes ya puestos al día (ver ponerAlDia)
   ajuste: { t: 'lista', v: ['letterbox', 'stretched'], def: 'letterbox' },
   ventana: { t: 'lista', v: ['normal', 'sinbordes', 'completa'], def: 'normal' },
   encima: { t: 'bool', def: false },
@@ -49,12 +50,21 @@ const ESQUEMA = {
 const ATAJOS = ['atajoTeclas', 'atajoEditar', 'atajoVolver', 'atajoTerminar'];
 const GLOBAL = /^(F([1-9]|1[0-9]|2[0-4])|Insert|Home|End|PageUp|PageDown)$/;
 
+// La imagen se estira hasta el tamaño de la ventana: con menos píxeles que ella se ve borrosa. Salvo «Menos calor», todos
+// llegan con nitidez a una pantalla grande. Los Mbps acompañan al tamaño: si faltan, la imagen se emborrona al moverse.
 const MODOS = {
-  frio: { tam: '1024', fps: '60', codec: 'h264', bitrate: 4, espera: '0', aespera: 50, pantallaOff: true },
-  medio: { tam: '1280', fps: '60', codec: 'h264', bitrate: 8, espera: '0', aespera: 50, pantallaOff: true },
-  rapido: { tam: '1024', fps: '90', codec: 'h264', bitrate: 8, espera: '0', aespera: 30, pantallaOff: true },
-  maximo: { tam: '0', fps: '120', codec: 'h265', bitrate: 20, espera: '0', aespera: 50, pantallaOff: false },
+  frio: { tam: '1280', fps: '60', codec: 'h264', bitrate: 8, espera: '0', aespera: 50, pantallaOff: true },
+  medio: { tam: '1920', fps: '60', codec: 'h264', bitrate: 18, espera: '0', aespera: 50, pantallaOff: true },
+  rapido: { tam: '1600', fps: '90', codec: 'h264', bitrate: 16, espera: '0', aespera: 30, pantallaOff: true },
+  maximo: { tam: '0', fps: '60', codec: 'h264', bitrate: 32, espera: '0', aespera: 50, pantallaOff: true },
 };
+/** Hasta la 0.3.13 los modos traían mucha menos resolución. Quien usara uno pasa al mismo modo, ya nítido. */
+const MODOS_VIEJOS = { frio: ['1024', '60', 'h264', 4], medio: ['1280', '60', 'h264', 8], rapido: ['1024', '90', 'h264', 8], maximo: ['0', '120', 'h265', 20] };
+function ponerAlDia(crudo) {
+  if (!crudo || typeof crudo !== 'object' || crudo.calidad) return crudo;
+  const m = Object.keys(MODOS_VIEJOS).find((k) => MODOS_VIEJOS[k].every((v, i) => crudo[['tam', 'fps', 'codec', 'bitrate'][i]] === v));
+  return m ? { ...crudo, ...MODOS[m] } : crudo;
+}
 
 // Código de tecla como lo da el navegador (KeyW, Space, ShiftLeft) o un botón del mouse (Mouse0..Mouse4).
 const TECLA = /^[A-Za-z0-9]{1,24}$/;
@@ -149,4 +159,4 @@ function modoActual(a) {
 
 const CENTRADA = -100000;
 
-module.exports = { sanear, MODOS, modoActual, perfilInicial, ESQUEMA, GLOBAL, CENTRADA };
+module.exports = { sanear, ponerAlDia, MODOS, modoActual, perfilInicial, ESQUEMA, GLOBAL, CENTRADA };

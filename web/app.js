@@ -72,7 +72,7 @@ function jugar() {
       <button type="button" class="boton" data-tab="celulares">Ver la guía paso a paso</button></section>`;
   }
   const caliente = b && b.temp !== null && b.temp >= a.aviso;
-  const datos = [['FPS', activa ? (E.sesion.fps ?? '…') : '–'], ['Temperatura', b && b.temp !== null ? `${b.temp} °C` : '–', caliente], ['Ping', activa && E.sesion.ping !== null && E.sesion.ping !== undefined ? `${E.sesion.ping} ms` : '–'], ['Batería', b && b.nivel !== null ? `${b.nivel} %` : '–'], ['Conexión', d.wifi ? 'Wi-Fi' : 'USB']];
+  const datos = [['FPS', activa ? (E.sesion.fps ?? '…') : '–'], ['Temperatura', b && b.temp !== null ? `${b.temp} °C` : '–', caliente], ['Ping', activa && E.sesion.ping !== null && E.sesion.ping !== undefined ? `${E.sesion.ping} ms` : '–'], ['Batería', b && b.nivel !== null ? `${b.nivel} %` : '–'], ['Imagen', activa && E.sesion.imagen ? `${E.sesion.imagen} px` : '–']];
   const resumen = [`${a.tam === '0' ? 'Resolución original' : `${a.tam} px`}`, `${a.fps} FPS`, `${{ h264: 'H.264', h265: 'H.265', av1: 'AV1' }[a.codec]} a ${a.bitrate} Mbps`, a.audio ? (a.duplicar ? 'sonido en PC y celular' : 'sonido en la PC') : 'sin sonido', a.pantallaOff ? 'pantalla del celular apagada' : 'pantalla del celular encendida'];
   const modoAhora = E.sesion.propio ? 'propio' : a.control;
   const pista = { app: 'Activa antes la app de teclas en el celular.', propio: `Jugando, ${esc(nombreTecla(a.atajoEditar))} edita las teclas.`, directo: '' }[a.control];
@@ -86,7 +86,7 @@ function jugar() {
   <section class="bloque"><h2>Cómo quieres controlar el juego</h2>${tarjetasControl(false)}
     <p class="ayuda">${pista} ${a.control === 'directo' ? '' : '<button type="button" class="enlace" data-tab="teclas">Configurar</button>'}</p></section>
   <section class="bloque"><h2>Calidad</h2>
-    <div class="seg ancho" role="group" aria-label="Calidad">${MODOS.map(([m, t]) => `<button type="button" data-modo="${m}" aria-pressed="${E.modo === m}" ${activa ? 'disabled' : ''}>${t}</button>`).join('')}</div>
+    <div class="seg ancho" role="group" aria-label="Calidad">${MODOS.map(([m, t]) => `<button type="button" data-modo="${m}" aria-pressed="${E.modo === m}" ${activa && !E.sesion.propio ? 'disabled' : ''}>${t}</button>`).join('')}</div>
     <p class="ayuda">${resumen.join(' · ')}${E.modo ? '' : ' (personalizada)'}. <button type="button" class="enlace" data-tab="video">Ajustar</button></p></section>
   <section class="tarjeta accion">
     <div class="fila suelta"><div class="texto"><div class="nombre">Grabar esta partida</div><div class="ayuda">${activa ? 'Los cambios se aplican en la próxima partida.' : 'Se guarda en Videos, carpeta Mobilador USB.'}</div></div>${sw('grabar', 'Grabar esta partida')}</div>
@@ -149,7 +149,7 @@ const video = () => tarjeta([
   fSeg('tam', 'Resolución', '', [['800', '800'], ['1024', '1024'], ['1280', '1280'], ['1600', '1600'], ['1920', '1920'], ['0', 'Original']]),
   fSeg('fps', 'FPS máximos', '', [['30', '30'], ['60', '60'], ['90', '90'], ['120', '120']]),
   fSeg('codec', 'Códec', 'H.264 es el más rápido.', [['h264', 'H.264'], ['h265', 'H.265'], ['av1', 'AV1']]),
-  fRango('bitrate', 'Calidad de imagen', '', 2, 30, 1, ' Mbps'),
+  fRango('bitrate', 'Calidad de imagen', '', 2, 60, 1, ' Mbps'),
   ...(A().control === 'propio' ? [] : [
     fSeg('ajuste', 'Ajuste a la ventana', '', [['letterbox', 'Proporcional'], ['stretched', 'Estirar']]),
     fSeg('ventana', 'Ventana del juego', '', [['normal', 'Normal'], ['sinbordes', 'Sin bordes'], ['completa', 'Pantalla completa']]),

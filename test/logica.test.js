@@ -8,7 +8,7 @@ const { crearDedos } = require('../electron/control');
 
 test('los ajustes inválidos vuelven a su valor por defecto', () => {
   const a = sanear({ fps: '999', bitrate: 500, audio: 'sí', control: 'rm -rf', perfiles: 'x', serial: 'a\u0000b' });
-  assert.equal(a.fps, '60'); assert.equal(a.bitrate, 30); assert.equal(a.audio, true); assert.equal(a.control, 'app');
+  assert.equal(a.fps, '60'); assert.equal(a.bitrate, 60); assert.equal(a.audio, true); assert.equal(a.control, 'app');
   assert.equal(a.serial, 'ab'); assert.equal(a.perfiles.length, 1);
 });
 test('un cambio parcial conserva el resto', () => {
@@ -42,7 +42,7 @@ test('cada modo se reconoce', () => {
 test('argumentos para la app de teclas', () => {
   const r = argumentos(sanear({}), { serial: 'ABC', sdk: 34 });
   assert.ok(argumentos(sanear({ modScrcpy: 'rctrl' }), { serial: 'A' }).includes('--shortcut-mod=rctrl'));
-  for (const x of ['--serial=ABC', '--shortcut-mod=lalt,lsuper', '--max-size=1280', '--max-fps=60', '--video-codec=h264', '--video-bit-rate=8M', '--keyboard=uhid', '--mouse=uhid', '--turn-screen-off', '--stay-awake', '--audio-codec=opus', '--audio-bit-rate=128K']) assert.ok(r.includes(x), x);
+  for (const x of ['--serial=ABC', '--shortcut-mod=lalt,lsuper', '--max-size=1920', '--max-fps=60', '--video-codec=h264', '--video-bit-rate=18M', '--keyboard=uhid', '--mouse=uhid', '--turn-screen-off', '--stay-awake', '--audio-codec=opus', '--audio-bit-rate=128K']) assert.ok(r.includes(x), x);
   assert.ok(!r.some((x) => x.startsWith('--record') || x.startsWith('--video-buffer') || x === '--no-audio'));
 });
 test('argumentos según el celular y el modo de control', () => {
@@ -176,4 +176,12 @@ test('controles nuevos: se guardan completos y con límites', () => {
   const { sanear } = require('../electron/ajustes');
   const t = sanear({ perfiles: [{ nombre: 'A', teclas: [{ tipo: 'deslizar', x: 50, y: 50, radio: 99, derecha: 'KeyK', arriba: '<x>' }, { tipo: 'zoom', x: 10, y: 10, acercar: 'KeyO' }, { tipo: 'repetido', x: 1, y: 1, tecla: 'KeyT', veces: 500 }, { tipo: 'libre', x: 1, y: 1, tecla: 'KeyV' }, { tipo: 'mira', x: 60, y: 40, arrastre: true }, { tipo: 'raro', x: 1, y: 1 }] }] }).perfiles[0].teclas;
   assert.equal(t.length, 5); assert.deepEqual([t[0].radio, t[0].derecha, t[0].arriba], [40, 'KeyK', '']); assert.deepEqual([t[1].radio, t[1].alejar], [14, '']); assert.equal(t[2].veces, 20); assert.equal(t[3].tecla, 'KeyV'); assert.equal(t[4].arrastre, true);
+});
+
+test('quien usaba un modo de antes pasa al mismo, ya nítido; lo hecho a mano no se toca', () => {
+  const { sanear, ponerAlDia, modoActual, MODOS } = require('../electron/ajustes');
+  assert.equal(modoActual(sanear(ponerAlDia({ tam: '1280', fps: '60', codec: 'h264', bitrate: 8 }))), 'medio'); assert.equal(modoActual(sanear(ponerAlDia({ tam: '1024', fps: '90', codec: 'h264', bitrate: 8, aespera: 30 }))), 'rapido');
+  const mia = { tam: '1024', fps: '60', codec: 'h265', bitrate: 6 }; assert.equal(ponerAlDia(mia), mia);
+  const guardado = sanear({ ...MODOS.frio, tam: '1024', bitrate: 4 }); assert.equal(sanear(ponerAlDia(guardado)).tam, '1024', 'una vez al día, no se vuelve a cambiar');
+  assert.equal(modoActual(sanear({})), 'medio'); for (const m of ['medio', 'rapido']) assert.ok(Number(MODOS[m].tam) >= 1600);
 });
