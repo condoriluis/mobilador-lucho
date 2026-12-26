@@ -100,6 +100,8 @@ async function abrirControl(adb, serial, servidor, version, alFallar = () => {})
   enchufe.on('data', () => {});
   enchufe.on('error', () => {});
   return {
+    /** Lo que aún no salió hacia el celular: si crece, los toques llegan tarde. */
+    atasco: () => (enchufe && !enchufe.destroyed ? enchufe.writableLength : 0),
     cerrar, soltarTodo,
     /** x e y van de 0 a 1 sobre la pantalla del celular en su giro actual. */
     tocar(accion, id, x, y, ancho, alto) {

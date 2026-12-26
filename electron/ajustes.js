@@ -25,8 +25,11 @@ const ESQUEMA = {
   aespera: { t: 'entero', min: 20, max: 200, def: 50 },
   control: { t: 'lista', v: ['app', 'propio', 'directo'], def: 'app' },
   mando: { t: 'bool', def: false },
+  puntero: { t: 'entero', min: -7, max: 7, def: 0 }, // velocidad del cursor de Android con app de teclas; 0: la que tenga el celular
   grabar: { t: 'bool', def: false },
   verTeclas: { t: 'bool', def: true },
+  // Cómo sigue la mira al llegar al borde de la pantalla. Cada juego lo lleva mejor de una forma (ver web/juego.js).
+  giro: { t: 'lista', v: ['pausa', 'dedos', 'seguido'], def: 'pausa' },
   // FPS, ping, temperatura y batería a la vista durante la partida.
   verDatos: { t: 'bool', def: true },
   perfil: { t: 'entero', min: 0, max: 499, def: 0 },

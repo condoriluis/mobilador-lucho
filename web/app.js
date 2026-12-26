@@ -79,7 +79,7 @@ function jugar() {
   const mando = [['atras', 'Atrás'], ['inicio', 'Inicio'], ['recientes', 'Recientes'], ['bajar', 'Bajar volumen'], ['subir', 'Subir volumen'], ['captura', 'Captura de pantalla']];
   const ocupadaJugar = ocupada === 'jugar' || ocupada === 'terminar';
   return `<section class="tarjeta equipo">
-    <div class="quien">${icono(DIBUJOS.celular)}<div class="texto"><div class="grande">${esc(d.nombre)}</div><div class="ayuda">Android ${esc(d.android || '?')}${d.ancho ? `, ${d.ancho} × ${d.alto}` : ''}</div></div><button type="button" class="enlace" data-carpeta="pictures">Capturas</button><button type="button" class="enlace" data-carpeta="videos">Grabaciones</button><span class="pastilla ${activa ? 'viva' : 'lista'}">${activa ? `Jugando con ${{ app: 'app de teclas', propio: 'mapeo propio', directo: 'control directo' }[modoAhora]}` : 'Listo para jugar'}</span></div>
+    <div class="quien">${icono(DIBUJOS.celular)}<div class="texto"><div class="grande">${esc(d.nombre)}</div><div class="ayuda">Android ${esc(d.android || '?')}${d.ancho ? `, ${d.ancho} × ${d.alto}` : ''}</div></div><button type="button" class="enlace" data-diagnostico>Copiar diagnóstico</button><button type="button" class="enlace" data-carpeta="pictures">Capturas</button><button type="button" class="enlace" data-carpeta="videos">Grabaciones</button><span class="pastilla ${activa ? 'viva' : 'lista'}">${activa ? `Jugando con ${{ app: 'app de teclas', propio: 'mapeo propio', directo: 'control directo' }[modoAhora]}` : 'Listo para jugar'}</span></div>
     <div class="tablero"><div class="datos">${datos.map(([t, v, alerta]) => `<div><div class="ayuda">${t}</div><div class="cifra${alerta ? ' alerta' : ''}">${esc(v)}</div></div>`).join('')}</div>
     <div class="mando" role="group" aria-label="Botones del celular">${mando.map(([o, t]) => `<button type="button" class="redondo" data-accion="${o}" title="${t}" aria-label="${t}">${icono(DIBUJOS[o])}</button>`).join('')}</div></div>
   </section>
@@ -104,7 +104,7 @@ function teclas() {
       ? `<div class="fila"><div class="texto"><div class="nombre">${esc(x.nombre)}</div><div class="ayuda">Actívala cada vez que reinicies el celular.</div></div><button type="button" class="boton primario" data-activar-movil ${ocupada === 'activarMovil' ? 'disabled' : ''}>${ocupada === 'activarMovil' ? 'Activando…' : 'Activar en el celular'}</button><button type="button" class="boton" data-app="${x.id}">Abrir</button></div>`
       : `<div class="fila"><div class="texto"><div class="nombre">${esc(x.nombre)}</div></div><button type="button" class="boton" data-app="${x.id}">Abrir en el celular</button></div>`).join('')
       : `<div class="fila"><div class="texto"><div class="nombre">No se encontró ninguna app de teclas</div><div class="ayuda">Instala Mobilador USB, K2er o GG Mouse Pro en el celular.</div></div></div>`;
-    return `${cabeza}<section class="tarjeta filas">${apps}<div class="fila"><div class="texto ayuda">${MOD_SCRCPY[a.modScrcpy]} suelta el mouse durante la partida.</div><button type="button" class="boton" data-buscar>Buscar de nuevo</button></div></section>${riesgo()}`;
+    return `${cabeza}<section class="tarjeta filas">${apps}${fRango('puntero', 'Velocidad del cursor', '0 deja la de tu celular.', -7, 7, 1, '')}<div class="fila"><div class="texto ayuda">${MOD_SCRCPY[a.modScrcpy]} suelta el mouse durante la partida.</div><button type="button" class="boton" data-buscar>Buscar de nuevo</button></div></section>${riesgo()}`;
   }
   if (a.control === 'directo') return cabeza;
   // Con mapeo propio, una app de teclas abierta en el celular mapearía a la vez.
@@ -157,6 +157,7 @@ const video = () => tarjeta([
 ]) + (A().control === 'propio' ? tarjeta([
   fSeg('ventana', 'Ventana del juego', 'F11 la cambia jugando.', [['normal', 'Ventana'], ['completa', 'Pantalla completa']]),
   ...(A().ventana === 'completa' ? [] : [fRango('juegoPct', 'Tamaño', '', 30, 100, 5, ' %')]),
+  fSeg('giro', 'Giro de la cámara', 'F3 lo cambia jugando.', [['pausa', '1'], ['dedos', '2'], ['seguido', '3']]),
   fSw('verDatos', 'Mostrar FPS y ping', ''),
   fSw('verTeclas', 'Mostrar las teclas', ''),
   fRango('opacidad', 'Opacidad de las teclas', '', 10, 100, 5, ' %'),
@@ -278,6 +279,7 @@ document.addEventListener('click', (e) => {
   else if (d.anadir) editorTeclas.anadir(d.anadir, 50, 50, true);
   else if ('fondo' in d) pedir('fondo').then((img) => { if (img) { fondo = img; pintar(); } });
   else if ('atajosBase' in d) guardar({ teclaMaestra: 'AltLeft', atajoTeclas: 'F1', atajoEditar: 'F2', atajoVolver: 'F8', atajoTerminar: 'F10', modScrcpy: 'lalt,lsuper' });
+  else if ('diagnostico' in d) pedir('diagnostico');
   else if ('importar' in d) pedir('importar');
   else if ('exportar' in d) pedir('exportar');
   else if ('renombrar' in d) { renombrando = !renombrando; pintar(); const c = $('#nombre-perfil'); if (c) { c.focus(); c.select(); } }

@@ -140,6 +140,9 @@ function crearAdb(ruta) {
     freno: async (s) => leerFreno(await correr(en(s, 'shell', 'settings get global low_power; dumpsys thermalservice | grep -m1 "Thermal Status"'))),
     /** Arranca en el celular el servicio de teclas de Mobilador USB para Android. Devuelve { bien, dicho }. */
     activarMovil: (s) => new Promise((ok) => execFile(ruta, en(s, 'shell', 'sh', GUION_MOVIL), { timeout: 30000, windowsHide: true }, (e, salida, error) => ok(leerActivacion(e, salida, error)))),
+    /** Velocidad del cursor de Android, de -7 a 7. Vacío: el celular nunca la cambió. */
+    leerPuntero: async (s) => { const v = (await correr(en(s, 'shell', 'settings', 'get', 'system', 'pointer_speed'))).trim(); return /^-?[0-7]$/.test(v) ? v : ''; },
+    ponerPuntero: (s, v) => correr(en(s, 'shell', 'settings', ...(v === '' ? ['delete', 'system', 'pointer_speed'] : ['put', 'system', 'pointer_speed', String(Number(v))]))),
     tecla: (s, codigo) => correr(en(s, 'shell', 'input', 'keyevent', String(Number(codigo)))),
     captura: (s) => correr(en(s, 'exec-out', 'screencap', '-p'), { binario: true, espera: 15000 }),
     ip: async (s) => leerIp(await correr(en(s, 'shell', 'ip', '-f', 'inet', 'addr', 'show', 'wlan0'))),

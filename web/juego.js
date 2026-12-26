@@ -44,6 +44,7 @@ function soltarTodo() {
 /** Prepara el juego con un perfil: crea las fichas y los botones que escuchan cada tecla. */
 function montar(dato) {
   ultimo = dato;
+  giro = dato.giro || giro;
   tamano = dato.tamano; atajos = dato.atajos || atajos;
   altoMarco = dato.marco || 0; anchoPanel = dato.panel || 0;
   document.body.classList.toggle('acoplado', !!anchoPanel);
@@ -231,13 +232,17 @@ function soltarBoton(b) {
 }
 
 // ---------- mira con el mouse ----------
-// La mira es un dedo que se arrastra con el mouse. Al llegar al borde de la pantalla se levanta y se apoya enseguida en su
-// sitio, sin esperar, y sigue con lo que faltaba: es como lo resuelven los mapeadores que ya funcionan en estos juegos.
-// Con el mouse quieto un rato, el dedo se levanta y ya no se apoya hasta el siguiente movimiento.
-const MIRA_MS = 4, MIRA_REPOSO_MS = 500;
+// La mira es un dedo que se arrastra con el mouse. Al llegar al borde de la pantalla hay que apoyarlo de nuevo en su sitio,
+// y cada juego lo entiende mejor de una manera. Se elige jugando, con F3:
+//  - pausa: lo levanta, deja pasar un cuadro del juego y lo apoya (así lo hace QtScrcpy);
+//  - dedos: apoya otro dedo antes de levantar el primero, para que nunca falte uno;
+//  - seguido: lo levanta y lo apoya en el mismo instante.
+// scrcpy da al dedo nuevo el número del que se acaba de levantar: sin un cuadro de por medio, un juego puede no ver el cambio.
+// Lo que se mueva el mouse mientras tanto se guarda y se aplica después. Con el mouse quieto un rato, el dedo se levanta.
+const MIRA_MS = 4, MIRA_REPOSO_MS = 500, GIROS = { pausa: 'Giro 1: con pausa', dedos: 'Giro 2: dos dedos', seguido: 'Giro 3: seguido' };
 // Cuántas cuentas del mouse recorren la pantalla con la sensibilidad al 50 %. Fijo: la mira va igual en ventana y a pantalla completa.
 const MIRA_CUENTAS = 1000;
-let pendX = 0, pendY = 0, ultimoEnvio = 0, relojCuadro = 0;
+let pendX = 0, pendY = 0, ultimoEnvio = 0, relojCuadro = 0, giro = 'pausa', cambioDedo = 0, dedoViejo = null;
 const dedoMira = () => mira.id + (mira.otro ? 1 : 0);
 function empezarMira() {
   if (!mira || mira.activa) return;
@@ -245,7 +250,22 @@ function empezarMira() {
   mira.px = mira.x; mira.py = mira.y;
   tocar(ABAJO, dedoMira(), mira.px, mira.py);
 }
-function soltarMira() { if (mira && mira.activa) { mira.activa = false; tocar(ARRIBA, dedoMira(), mira.px, mira.py); } }
+function soltarViejo() { if (dedoViejo) { tocar(ARRIBA, ...dedoViejo); dedoViejo = null; } }
+function soltarMira() {
+  clearTimeout(cambioDedo); cambioDedo = 0;
+  soltarViejo();
+  if (mira && mira.activa) { mira.activa = false; tocar(ARRIBA, dedoMira(), mira.px, mira.py); }
+}
+function cambiarDedo() {
+  medir.bordes++;
+  if (giro === 'dedos') { dedoViejo = [dedoMira(), mira.px, mira.py]; mira.activa = false; empezarMira(); } else soltarMira();
+  if (giro === 'seguido') return;
+  cambioDedo = setTimeout(() => {
+    cambioDedo = 0;
+    soltarViejo();
+    if (apuntando && !enPausa) { empezarMira(); enviarMira(); }
+  }, cuadroMs());
+}
 /** Qué parte de un avance `d` desde `v` cabe entre `a` y `b`, de 0 a 1. */
 const cabe = (v, d, a, b) => Math.max(0, d > 0 && v + d > b ? (b - v) / d : d < 0 && v + d < a ? (a - v) / d : 1);
 function enviarMira() {
@@ -260,18 +280,17 @@ function enviarMira() {
     tiro.fx = Math.min(98, Math.max(2, tiro.fx + dx)); tiro.fy = Math.min(96, Math.max(4, tiro.fy + dy));
     return tocar(MOVER, tiro.id, tiro.fx, tiro.fy);
   }
-  ultimoEnvio = performance.now();
-  let [dx, dy] = paso(pendX, pendY);
-  pendX = 0; pendY = 0;
-  // Casi siempre basta una vuelta; si el movimiento no cabe hasta el borde, se apoya de nuevo y sigue con el resto.
-  for (let vuelta = 0; vuelta < 4; vuelta++) {
+  if (cambioDedo) return;
+  ultimoEnvio = performance.now(); medir.envios++;
+  for (let vuelta = 0; vuelta < 4 && (pendX || pendY); vuelta++) {
     empezarMira();
-    const f = Math.min(cabe(mira.px, dx, 3, 97), cabe(mira.py, dy, 5, 95));
+    const [dx, dy] = paso(pendX, pendY), f = Math.min(cabe(mira.px, dx, 3, 97), cabe(mira.py, dy, 5, 95));
     mira.px = Math.min(97, Math.max(3, mira.px + dx * f)); mira.py = Math.min(95, Math.max(5, mira.py + dy * f));
     if (f > 0) tocar(MOVER, dedoMira(), mira.px, mira.py);
-    if (f >= 1) return;
-    dx *= 1 - f; dy *= 1 - f;
-    soltarMira();
+    if (f >= 1) { pendX = 0; pendY = 0; return; }
+    pendX *= 1 - f; pendY *= 1 - f;
+    cambiarDedo();
+    if (cambioDedo) return; // lo que falta sale al apoyarse el dedo nuevo
   }
 }
 /** Suma el movimiento del mouse y lo envía, como mucho, cada pocos milisegundos. */
@@ -287,6 +306,21 @@ function cuadroMira() {
   if (mira && mira.activa && performance.now() - ultimoEnvio > MIRA_REPOSO_MS && !botones.some((b) => b.pulsado)) soltarMira();
   relojCuadro = apuntando ? requestAnimationFrame(cuadroMira) : 0;
 }
+
+// ---------- medidas ----------
+// Números de la partida para saber qué falla (se copian desde Jugar, con Copiar diagnóstico).
+const medir = { avisos: 0, envios: 0, bordes: 0, reserva: 0, directoX: 0, ventanaX: 0, huecos: [], antes: 0 };
+function anotarAviso(dx) {
+  const t = performance.now(), h = t - medir.antes;
+  medir.avisos++; medir.directoX += Math.abs(dx);
+  if (h < 100) { if (medir.huecos.length >= 4000) medir.huecos.shift(); medir.huecos.push(h); } // más de 100 ms es que el mouse estaba quieto
+  medir.antes = t;
+}
+setInterval(() => {
+  if (!medir.envios || !mira) return;
+  const h = [...medir.huecos].sort((a, b) => a - b), q = (f) => (h.length ? h[Math.min(h.length - 1, Math.floor(h.length * f))].toFixed(1) : '-');
+  window.api.pedir('medidas', { fuente: directo ? 'directo' : 'ventana', avisos: medir.avisos, mitad: q(0.5), p95: q(0.95), peor: q(1), reserva: medir.reserva, directoX: Math.round(medir.directoX), ventanaX: Math.round(medir.ventanaX), envios: medir.envios, bordes: medir.bordes, sx: mira.sx, sy: mira.sy, x: mira.x, y: mira.y });
+}, 2000);
 
 // ---------- datos a la vista ----------
 const cajaDatos = document.getElementById('datos');
@@ -494,6 +528,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === atajos.teclas) return document.body.classList.toggle('ocultas');
   if (e.code === atajos.editar) return editar();
   if (e.code === 'F11') return window.api.pedir('ventanaJuego', 'completa');
+  if (e.code === 'F3' && !porTecla.has('F3')) { if (!e.repeat) window.api.pedir('giro').then((r) => { if (r && r.dato) { soltarMira(); giro = r.dato; decir(GIROS[giro], 2500); } }); return; }
   if (e.code === perfil.cursor && mira) return maestra(true);
   pulsadas.add(e.code);
   boton(e.code, true);
@@ -536,13 +571,16 @@ function alRatonDirecto(m) {
   if ('listo' in m) { directo = m.listo; sinNoticias = 0; guardadoX = guardadoY = 0; return; }
   if (!directo || !apuntando || editando) return;
   sinNoticias = 0; guardadoX = guardadoY = 0;
+  anotarAviso(m.dx);
   moverMira(m.dx, m.dy);
 }
 function movimientoDeVentana(e) {
-  if (!directo) return moverMira(e.movementX, e.movementY);
+  medir.ventanaX += Math.abs(e.movementX);
+  if (!directo) { if (e.movementX || e.movementY) anotarAviso(0); return moverMira(e.movementX, e.movementY); }
   if (!e.movementX && !e.movementY) return;
   guardadoX += e.movementX; guardadoY += e.movementY;
   if (++sinNoticias < 8) return;
+  medir.reserva++;
   directo = false; // no llega nada: se usa este, sin perder lo que ya se movió
   moverMira(guardadoX, guardadoY);
 }

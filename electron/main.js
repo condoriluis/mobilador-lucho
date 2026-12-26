@@ -1,6 +1,6 @@
 'use strict';
 // Mobilador USB, de luchodev: panel de control para jugar en la PC los juegos de un celular Android. Usa scrcpy y ADB por dentro.
-const { app, BrowserWindow, ipcMain, shell, dialog, utilityProcess, Menu, screen, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, clipboard, shell, dialog, utilityProcess, Menu, screen, globalShortcut } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn, execFile } = require('node:child_process');
@@ -214,7 +214,7 @@ function abrirVideo() {
   let salida = '';
   const leer = (trozo) => {
     salida = (salida + trozo).slice(-6000);
-    for (const linea of String(trozo).split(/\r?\n/)) { const f = leerFps(linea); if (f !== null) { sesion.fps = f; avisarDatos(); sesion.saltados = Number(/\+(\d+) frames skipped/.exec(linea)?.[1] || 0); } const t = /Texture[^:]*: (\d+)x(\d+)/.exec(linea); if (t) alCambiarImagen(Number(t[1]), Number(t[2])); }
+    for (const linea of String(trozo).split(/\r?\n/)) { const f = leerFps(linea); if (f !== null) { sesion.fps = f; if (f > 5 && medida.fps.length < 3600) medida.fps.push(f); avisarDatos(); sesion.saltados = Number(/\+(\d+) frames skipped/.exec(linea)?.[1] || 0); } const t = /Texture[^:]*: (\d+)x(\d+)/.exec(linea); if (t) alCambiarImagen(Number(t[1]), Number(t[2])); }
     // scrcpy lo dice en cuanto falla el primer clic o tecla: se avisa sin esperar al final de la partida.
     if (/INJECT_EVENTS|Injecting input events/i.test(String(trozo)) && estado.aviso !== PERMISO_TOQUES) decir(PERMISO_TOQUES);
   };
@@ -284,9 +284,20 @@ function avisarDatos() {
   const b = estado.bateria;
   capa.webContents.send('juego', { datos: { ver: ajustes.verDatos, fps: sesion.fps, ping: sesion.ping ?? null, temp: b?.temp ?? null, bateria: b?.nivel ?? null } });
 }
+/** Medidas de la partida: para saber qué falla con números, y no a ojo. Se copian desde Jugar. */
+const { monitorEventLoopDelay } = require('node:perf_hooks');
+const medida = { capa: null, atasco: 0, toques: 0, fps: [], pausas: null };
+function medirDesdeCero() { Object.assign(medida, { capa: null, atasco: 0, toques: 0, fps: [] }); medida.pausas?.disable(); medida.pausas = monitorEventLoopDelay({ resolution: 5 }); medida.pausas.enable(); }
+function informe() {
+  const c = medida.capa || {}, f = [...medida.fps].sort((a, b) => a - b), p = medida.pausas, ms = (n) => (n / 1e6).toFixed(0), d = elegido();
+  return ['Mobilador USB ' + paquete.version, `Celular: ${d ? `${d.nombre}, Android ${d.android}, ${d.wifi ? 'Wi-Fi' : 'USB'}` : '-'}`, `Modo: ${ajustes.control}, giro ${ajustes.giro}, ${ajustes.tam} px, ${ajustes.fps} FPS, ${ajustes.codec}, ${ajustes.bitrate} Mbps, ventana ${ajustes.ventana} ${ajustes.juegoPct} %`,
+    `FPS: medio ${f[f.length >> 1] ?? '-'}, peor ${f[0] ?? '-'}, mejor ${f.at(-1) ?? '-'}`, `Mouse: ${c.fuente || '-'}, ${c.avisos ?? 0} avisos, cada ${c.mitad ?? '-'} ms, 95 % ${c.p95 ?? '-'} ms, peor ${c.peor ?? '-'} ms, a la reserva ${c.reserva ?? 0} veces`,
+    `Recorrido: directo ${c.directoX ?? 0}, ventana ${c.ventanaX ?? 0}`, `Mira: ${c.envios ?? 0} envios, ${c.bordes ?? 0} bordes, X ${c.sx ?? '-'}, Y ${c.sy ?? '-'}, en ${c.x ?? '-'},${c.y ?? '-'}, cursor ${ajustes.puntero}`,
+    `Toques: ${medida.toques}, atasco maximo ${medida.atasco} bytes`, `Pausas del programa: 99 % ${p ? ms(p.percentile(99)) : '-'} ms, peor ${p ? ms(p.max) : '-'} ms`, `Temperatura: ${estado.bateria?.temp ?? '-'}, ping ${sesion.ping ?? '-'}`].join('\n');
+}
 function avisarCapa() {
   if (!capa || capa.isDestroyed()) return;
-  capa.webContents.send('juego', { tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], indice: ajustes.perfil, perfiles: ajustes.perfiles.map((p) => p.nombre), verTeclas: ajustes.verTeclas,
+  capa.webContents.send('juego', { tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], indice: ajustes.perfil, giro: ajustes.giro, perfiles: ajustes.perfiles.map((p) => p.nombre), verTeclas: ajustes.verTeclas,
     marco: sesion.caja && !sesion.caja.completa ? MARCO : 0, panel: panelPuesto, opacidad: ajustes.opacidad,
     atajos: { teclas: ajustes.atajoTeclas, editar: ajustes.atajoEditar, volver: ajustes.atajoVolver, terminar: ajustes.atajoTerminar } });
 }
@@ -377,6 +388,24 @@ function abrirCapa() {
   ponerAtajo(ajustes.atajoVolver);
 }
 
+/**
+ * Con una app de teclas, la velocidad del cursor la decide Android. Se ajusta mientras se juega y al terminar se deja como
+ * estaba. El valor del celular se anota en disco antes de tocarlo: si la app se cierra de golpe, se devuelve en la siguiente.
+ */
+const notaPuntero = () => path.join(app.getPath('userData'), 'puntero.json');
+const leerNota = () => { try { return JSON.parse(fs.readFileSync(notaPuntero(), 'utf8')); } catch { return {}; } };
+let turnoPuntero = Promise.resolve();
+function ajustarPuntero(serial, valor) { // valor 0: dejar el celular como estaba
+  turnoPuntero = turnoPuntero.then(async () => {
+    const nota = leerNota();
+    if (!valor && !(serial in nota)) return;
+    if (valor && !(serial in nota)) { nota[serial] = await adb.leerPuntero(serial); fs.writeFileSync(notaPuntero(), JSON.stringify(nota)); }
+    await adb.ponerPuntero(serial, valor || nota[serial]);
+    if (!valor) { delete nota[serial]; fs.writeFileSync(notaPuntero(), JSON.stringify(nota)); }
+  }).catch(() => { if (valor) decir('El celular no dejó cambiar la velocidad del cursor. En Xiaomi, activa Depuración USB (ajustes de seguridad).'); });
+  return turnoPuntero;
+}
+
 async function jugar(silencio = false) {
   if (sesion.activa || sesion.pedida) return;
   const d = elegido();
@@ -397,6 +426,8 @@ async function jugar(silencio = false) {
       });
     }
     Object.assign(sesion, { activa: true, fps: null, ping: null, imagen: null, serial: d.serial, muestras: [], fpsMirado: false, saltados: 0, textura: false });
+    medirDesdeCero();
+    ajustarPuntero(d.serial, sesion.modo === 'app' ? ajustes.puntero : 0);
     abrirVideo();
     if (sesion.control) {
       abrirCapa();
@@ -479,6 +510,7 @@ async function girar(tam) {
 function soltar() {
   if (sesion.control) sesion.control.cerrar();
   const p = sesion.proceso;
+  if (sesion.serial) ajustarPuntero(sesion.serial, 0);
   Object.assign(sesion, { activa: false, proceso: null, control: null, ventana: null, fps: null, serial: '', celular: null });
   if (p) matar(p);
   ponerAtajo('');
@@ -530,6 +562,7 @@ const ORDENES = {
       terminar().then(() => jugar());
       return foto();
     }
+    if (antes.puntero !== ajustes.puntero && sesion.activa && sesion.modo === 'app') ajustarPuntero(sesion.serial, ajustes.puntero);
     alCambiarCalidad(antes);
     if (capa && !capa.isDestroyed()) {
       ponerAtajo(ajustes.atajoVolver); avisarCapa(); avisarDatos();
@@ -601,6 +634,10 @@ const ORDENES = {
   editor: (dato) => { if (editorAbierto === (dato === true)) return; editorAbierto = dato === true; recolocar(); },
   // Vale como un gesto del usuario, porque lo es: acaba de pulsar la tecla maestra con el juego delante.
   gesto: () => { if (capa && !capa.isDestroyed() && capa.isFocused() && !enPausa) return capa.webContents.executeJavaScript("window.dispatchEvent(new Event('gesto')); true", true); },
+  medidas: (dato) => { if (dato && typeof dato === 'object' && JSON.stringify(dato).length < 2000) medida.capa = dato; },
+  diagnostico: () => { clipboard.writeText(informe()); return 'Diagnóstico copiado. Pégalo en el chat.'; },
+  // Cambiar jugando la forma de girar: es la única manera de saber cuál lleva mejor ese juego.
+  giro: () => { const v = ['pausa', 'dedos', 'seguido']; ajustes = sanear({ giro: v[(v.indexOf(ajustes.giro) + 1) % 3] }, ajustes); guardarAjustes(); avisar(); return ajustes.giro; },
   ratonDirecto: (dato) => { ratonDirecto(dato === true && !!capa && !capa.isDestroyed() && capa.isFocused() && !enPausa); },
   escGlobal: (dato) => { escDelJuego(dato === true && !!capa && !capa.isDestroyed() && capa.isFocused() && !enPausa); },
   tecla: async (dato) => { const d = elegido(); if (d && TECLAS[dato]) await adb.tecla(d.serial, TECLAS[dato]); },
@@ -681,13 +718,14 @@ else {
     cargarAjustes();
     ipcMain.handle('orden', async (evento, orden, dato) => {
       const desdeCapa = esDe(evento, capa);
-      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego', 'editor', 'perfilVivo', 'gesto', 'ratonDirecto', 'escGlobal'].includes(orden))) return { error: 'No permitido.' };
+      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego', 'editor', 'perfilVivo', 'gesto', 'medidas', 'giro', 'ratonDirecto', 'escGlobal'].includes(orden))) return { error: 'No permitido.' };
       if (!Object.hasOwn(ORDENES, orden)) return { error: 'Orden desconocida.' };
       try { return { dato: await ORDENES[orden](dato) }; } catch (e) { return { error: e.message || 'Algo falló.' }; }
     });
     ipcMain.on('toque', (evento, accion, id, x, y) => {
       if (!esDe(evento, capa) || !sesion.control || !sesion.tamano) return;
       if (![0, 1, 2].includes(accion) || !Number.isInteger(id) || id < 0 || id > 1000000 || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      medida.toques++; medida.atasco = Math.max(medida.atasco, sesion.control.atasco());
       sesion.control.tocar(accion, id, Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y)), sesion.tamano.ancho, sesion.tamano.alto);
     });
     abrirVentana();
@@ -698,6 +736,6 @@ else {
   app.on('before-quit', (e) => {
     if (saliendo) return;
     saliendo = true; e.preventDefault();
-    terminar().then(() => new Promise((ok) => setTimeout(ok, 450))).then(() => adb.apagar()).finally(() => app.quit());
+    terminar().then(() => new Promise((ok) => setTimeout(ok, 450))).then(() => Promise.race([turnoPuntero, new Promise((ok) => setTimeout(ok, 2000))])).then(() => adb.apagar()).finally(() => app.quit());
   });
 }
