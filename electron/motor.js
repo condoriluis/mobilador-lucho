@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const TIPOS = ['toque', 'libre', 'repetido', 'macro', 'palanca', 'deslizar', 'zoom', 'mira'];
-const GIROS = ['pausa', 'dedos', 'seguido'];
+const GIROS = ['pausa', 'dedos', 'seguido', 'continuo'];
 const DEDOS_POR_BOTON = 40; // igual que en web/juego.js
 
 /** Las órdenes que describen un perfil. `d` trae perfil, tamano, giro, envio y las teclas que son atajos. */

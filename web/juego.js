@@ -242,7 +242,7 @@ function soltarBoton(b) {
 //  - seguido: lo levanta y lo apoya en el mismo instante.
 // scrcpy da al dedo nuevo el número del que se acaba de levantar: sin un cuadro de por medio, un juego puede no ver el cambio.
 // Lo que se mueva el mouse mientras tanto se guarda y se aplica después. Con el mouse quieto un rato, el dedo se levanta.
-const MIRA_MS = 4, MIRA_REPOSO_MS = 500, GIROS = { pausa: 'Giro 1: con pausa', dedos: 'Giro 2: dos dedos', seguido: 'Giro 3: seguido' };
+const MIRA_MS = 4, MIRA_REPOSO_MS = 500, GIROS = { continuo: 'Giro continuo (prueba)', pausa: 'Giro normal', dedos: 'Giro con dos dedos', seguido: 'Giro seguido' };
 // Cuántas cuentas del mouse recorren la pantalla con la sensibilidad al 50 %. Fijo: la mira va igual en ventana y a pantalla completa.
 const MIRA_CUENTAS = 1000;
 let pendX = 0, pendY = 0, ultimoEnvio = 0, relojCuadro = 0, giro = 'pausa', cambioDedo = 0, dedoViejo = null;

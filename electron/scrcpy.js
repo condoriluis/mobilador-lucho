@@ -7,7 +7,9 @@
  */
 function argumentos(a, { serial, sdk = 0, grabarEn = '', rect = null, titulo = 'Mobilador USB' }) {
   const r = [`--serial=${serial}`, `--window-title=${titulo}`, '--print-fps', '--disable-screensaver', `--shortcut-mod=${a.modScrcpy}`,
-    `--video-codec=${a.codec}`, `--video-bit-rate=${a.bitrate}M`, `--max-fps=${a.fps}`];
+    `--video-codec=${a.codec}`, `--video-bit-rate=${a.bitrate}M`];
+  // Sin tope llegan los cuadros tal como los hace el juego. Con él, el celular descarta los que vienen «demasiado pronto».
+  if (a.fps !== '0') r.push(`--max-fps=${a.fps}`);
   if (a.tam !== '0') r.push(`--max-size=${a.tam}`);
   if (a.espera !== '0') r.push(`--video-buffer=${a.espera}`);
   if (!a.gpu) r.push('--hwdec=disabled');

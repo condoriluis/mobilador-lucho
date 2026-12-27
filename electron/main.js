@@ -111,7 +111,7 @@ function alCambiarImagen(ancho, alto) {
 /** Si el video se queda mucho rato por debajo de lo pedido, averigua por qué (una vez por partida) y lo dice. */
 async function mirarFps() {
   if (sesion.fps !== null) sesion.muestras = [...sesion.muestras, sesion.fps].slice(-10);
-  if (sesion.fpsMirado || !fpsBajos(sesion.muestras, Number(ajustes.fps))) return;
+  if (sesion.fpsMirado || !fpsBajos(sesion.muestras, Number(ajustes.fps) || 60)) return;
   sesion.fpsMirado = true;
   const r = await adb.freno(sesion.serial).catch(() => null);
   if (r && sesion.activa) decir(explicarFps({ ...r, saltados: sesion.saltados, pantallaOff: ajustes.pantallaOff }));
@@ -312,8 +312,8 @@ const medida = { capa: null, atasco: 0, toques: 0, fps: [], pausas: null };
 function medirDesdeCero() { Object.assign(medida, { capa: null, motor: null, atasco: 0, toques: 0, fps: [] }); medida.pausas?.disable(); medida.pausas = monitorEventLoopDelay({ resolution: 5 }); medida.pausas.enable(); }
 function informe() {
   const c = medida.capa || {}, f = [...medida.fps].sort((a, b) => a - b), p = medida.pausas, ms = (n) => (n / 1e6).toFixed(0), d = elegido();
-  return ['Mobilador USB ' + paquete.version, `Celular: ${d ? `${d.nombre}, Android ${d.android}, ${d.wifi ? 'Wi-Fi' : 'USB'}` : '-'}`, `Modo: ${ajustes.control}, giro ${ajustes.giro}, ${ajustes.tam} px, ${ajustes.fps} FPS, ${ajustes.codec}, ${ajustes.bitrate} Mbps, ventana ${ajustes.ventana} ${ajustes.juegoPct} %`,
-    `FPS: medio ${f[f.length >> 1] ?? '-'}, peor ${f[0] ?? '-'}, mejor ${f.at(-1) ?? '-'}`, `Mouse: ${c.fuente || '-'}, ${c.avisos ?? 0} avisos, cada ${c.mitad ?? '-'} ms, 95 % ${c.p95 ?? '-'} ms, peor ${c.peor ?? '-'} ms, a la reserva ${c.reserva ?? 0} veces`,
+  return ['Mobilador USB ' + paquete.version, `Celular: ${d ? `${d.nombre}, Android ${d.android}, ${d.wifi ? 'Wi-Fi' : 'USB'}` : '-'}`, `Modo: ${ajustes.control}, giro ${ajustes.giro}, ${ajustes.tam} px, ${ajustes.fps === '0' ? 'sin tope de' : ajustes.fps} FPS, pantalla ${ajustes.pantallaOff ? 'apagada' : 'encendida'}, ${ajustes.codec}, ${ajustes.bitrate} Mbps, ventana ${ajustes.ventana} ${ajustes.juegoPct} %`,
+    `FPS: medio ${f[f.length >> 1] ?? '-'}, peor ${f[0] ?? '-'}, mejor ${f.at(-1) ?? '-'}, cuadros que la PC no mostró ${sesion.saltados}`, `Mouse: ${c.fuente || '-'}, ${c.avisos ?? 0} avisos, cada ${c.mitad ?? '-'} ms, 95 % ${c.p95 ?? '-'} ms, peor ${c.peor ?? '-'} ms, a la reserva ${c.reserva ?? 0} veces`,
     `Recorrido: directo ${c.directoX ?? 0}, ventana ${c.ventanaX ?? 0}`, `Mira: ${c.envios ?? 0} envios, ${c.bordes ?? 0} bordes, X ${c.sx ?? '-'}, Y ${c.sy ?? '-'}, en ${c.x ?? '-'},${c.y ?? '-'}, cursor ${ajustes.puntero}`,
     medida.motor ? `Motor nativo a ${ajustes.envio} Hz: ${medida.motor.avisos} avisos cada ${medida.motor.mitad} ms (95 % ${medida.motor.p95} ms), del aviso al envio ${medida.motor.envio50} ms (99 % ${medida.motor.envio99} ms), ${medida.motor.toques} toques, ${medida.motor.bordes} bordes, recorrido ${medida.motor.cuentas}, atasco ${medida.motor.atasco} bytes` : `Sin motor nativo. Toques: ${medida.toques}, atasco maximo ${medida.atasco} bytes`, `Pausas del programa: 99 % ${p ? ms(p.percentile(99)) : '-'} ms, peor ${p ? ms(p.max) : '-'} ms`, `Temperatura: ${estado.bateria?.temp ?? '-'}, ping ${sesion.ping ?? '-'}`].join('\n');
 }
@@ -667,7 +667,7 @@ const ORDENES = {
   medidas: (dato) => { if (dato && typeof dato === 'object' && JSON.stringify(dato).length < 2000) medida.capa = dato; },
   diagnostico: () => { clipboard.writeText(informe()); return 'Diagnóstico copiado. Pégalo en el chat.'; },
   // Cambiar jugando la forma de girar: es la única manera de saber cuál lleva mejor ese juego.
-  giro: () => { const v = ['pausa', 'dedos', 'seguido']; ajustes = sanear({ giro: v[(v.indexOf(ajustes.giro) + 1) % 3] }, ajustes); guardarAjustes(); pasarPerfil(); avisar(); return ajustes.giro; },
+  giro: () => { const v = ['pausa', 'dedos', 'seguido', 'continuo']; ajustes = sanear({ giro: v[(v.indexOf(ajustes.giro) + 1) % 4] }, ajustes); guardarAjustes(); pasarPerfil(); avisar(); return ajustes.giro; },
   ratonDirecto: (dato) => { ratonDirecto(dato === true && !!capa && !capa.isDestroyed() && capa.isFocused() && !enPausa); },
   escGlobal: (dato) => { escDelJuego(dato === true && !!capa && !capa.isDestroyed() && capa.isFocused() && !enPausa); },
   tecla: async (dato) => { const d = elegido(); if (d && TECLAS[dato]) await adb.tecla(d.serial, TECLAS[dato]); },

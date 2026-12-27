@@ -14,7 +14,7 @@ static void salida(void *d, int a, int id, double x, double y) {
   (void)d;
   if ((a == APOYAR) == D[id].abajo) { printf("FALLA orden de los dedos: %d en %d\n", a, id); mal++; }
   if (a == MOVER && id / 40 == 1) { girado[0] += x - D[id].x; girado[1] += y - D[id].y; }
-  if (x < 0 || x > 100 || y < 0 || y > 100) { printf("FALLA fuera de la pantalla\n"); mal++; }
+  if ((N.giro != GIRO_CONTINUO || id / 40 != 1) && (x < 0 || x > 100 || y < 0 || y > 100)) { printf("FALLA fuera de la pantalla\n"); mal++; }
   D[id].abajo = a != LEVANTAR; D[id].x = x; D[id].y = y;
   if (nT < 100000) T[nT++] = (Toque){ a, id, x, y, reloj };
 }
@@ -33,8 +33,8 @@ static void preparar(int giro) {
 static void tecla(const char *t, int a) { nu_tecla(&N, t, a, reloj); }
 
 int main(void) {
-  static const char *const G[] = { "pausa", "dedos", "seguido" }; char texto[120];
-  for (int g = 0; g < 3; g++) for (int hz = 125; hz <= 1000; hz *= 2) {
+  static const char *const G[] = { "pausa", "dedos", "seguido", "continuo" }; char texto[120];
+  for (int g = 0; g < 4; g++) for (int hz = 125; hz <= 1000; hz *= 2) {
     // Seis segundos de giros de todas las velocidades, disparando y caminando a ratos: no se puede perder nada.
     preparar(g); N.intervalo = 1000.0 / hz; nu_apuntar(&N, 1, reloj);
     double sx = 0, sy = 0; int maximo = 0;
@@ -48,8 +48,8 @@ int main(void) {
     }
     tecla("Mouse0", 0); hasta(reloj + 100);
     snprintf(texto, sizeof texto, "%s a %d Hz: el giro es exacto (%d recolocaciones)", G[g], hz, N.bordes);
-    ver(texto, N.bordes > 10 && fabs(girado[0] - sx / 10) < 1e-6 && fabs(girado[1] - sy / 10 * N.proporcion) < 1e-6);
-    hasta(reloj + 1200); snprintf(texto, sizeof texto, "%s a %d Hz: al parar no quedan dedos de más", G[g], hz); ver(texto, apoyados() == (g == GIRO_DEDOS) && maximo <= 4);
+    ver(texto, (g == GIRO_CONTINUO ? N.bordes == 0 : N.bordes > 10) && fabs(girado[0] - sx / 10) < 1e-6 && fabs(girado[1] - sy / 10 * N.proporcion) < 1e-6);
+    hasta(reloj + 1200); snprintf(texto, sizeof texto, "%s a %d Hz: al parar no quedan dedos de más", G[g], hz); ver(texto, apoyados() == (g == GIRO_DEDOS || g == GIRO_CONTINUO) && maximo <= 4);
     nu_soltar(&N); ver("soltar levanta todo", apoyados() == 0);
   }
   preparar(GIRO_PAUSA); nu_apuntar(&N, 1, reloj);
@@ -57,6 +57,14 @@ int main(void) {
   int m = 0; double igual = 99; for (int i = 2; i < nT; i++) if (T[i].a == MOVER && T[i - 1].a == MOVER) { m++; igual = fmin(igual, T[i].t - T[i - 1].t); }
   ver("a mano constante, un envío cada 4 ms", m >= 90 && m <= 110 && igual > 3.9);
   ver("siempre se apoya en el mismo punto", T[0].a == APOYAR && T[0].x == 66 && T[0].y == 45);
+
+  // Continuo: diez vueltas seguidas hacia el mismo lado sin un solo corte, y al parar vuelve a su sitio listo para seguir.
+  preparar(GIRO_CONTINUO); nu_apuntar(&N, 1, reloj); hasta(reloj + 50); int e0 = nT;
+  for (int i = 0; i < 2000; i++) { hasta(reloj + 4); nu_mouse(&N, 20, 0, reloj); }
+  int cortes = 0; for (int i = e0; i < nT; i++) cortes += T[i].a != MOVER;
+  ver("continuo: 40 pantallas de giro sin levantar el dedo", !cortes && fabs(girado[0] - 4000) < 1e-6);
+  hasta(reloj + 700); ver("continuo: quieto, vuelve a su sitio y queda apoyado", apoyados() == 1 && T[nT - 1].a == APOYAR && T[nT - 1].x == 66);
+  int e1 = nT; hasta(reloj + 5000); ver("continuo: y ahí se queda", nT == e1); nu_mouse(&N, 5, 0, reloj); ver("continuo: el primer movimiento sale al instante", nT == e1 + 1 && T[e1].a == MOVER);
 
   preparar(GIRO_PAUSA); tecla("KeyW", 1);
   ver("palanca: primero se apoya en el centro", nT == 1 && T[0].a == APOYAR && T[0].x == 15 && T[0].y == 70);

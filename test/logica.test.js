@@ -8,7 +8,7 @@ const { crearDedos } = require('../electron/control');
 
 test('los ajustes inválidos vuelven a su valor por defecto', () => {
   const a = sanear({ fps: '999', bitrate: 500, audio: 'sí', control: 'rm -rf', perfiles: 'x', serial: 'a\u0000b' });
-  assert.equal(a.fps, '60'); assert.equal(a.bitrate, 60); assert.equal(a.audio, true); assert.equal(a.control, 'app');
+  assert.equal(a.fps, '0'); assert.equal(a.bitrate, 60); assert.equal(a.audio, true); assert.equal(a.control, 'app');
   assert.equal(a.serial, 'ab'); assert.equal(a.perfiles.length, 1);
 });
 test('un cambio parcial conserva el resto', () => {
@@ -42,8 +42,12 @@ test('cada modo se reconoce', () => {
 test('argumentos para la app de teclas', () => {
   const r = argumentos(sanear({}), { serial: 'ABC', sdk: 34 });
   assert.ok(argumentos(sanear({ modScrcpy: 'rctrl' }), { serial: 'A' }).includes('--shortcut-mod=rctrl'));
-  for (const x of ['--serial=ABC', '--shortcut-mod=lalt,lsuper', '--max-size=1920', '--max-fps=60', '--video-codec=h264', '--video-bit-rate=18M', '--keyboard=uhid', '--mouse=uhid', '--turn-screen-off', '--stay-awake', '--audio-codec=opus', '--audio-bit-rate=128K']) assert.ok(r.includes(x), x);
-  assert.ok(!r.some((x) => x.startsWith('--record') || x.startsWith('--video-buffer') || x === '--no-audio'));
+  for (const x of ['--serial=ABC', '--shortcut-mod=lalt,lsuper', '--max-size=1920', '--video-codec=h264', '--video-bit-rate=18M', '--keyboard=uhid', '--mouse=uhid', '--stay-awake', '--audio-codec=opus', '--audio-bit-rate=128K']) assert.ok(r.includes(x), x);
+  // La pantalla del celular solo se apaga si se pide, y cambiar de calidad no la toca.
+  assert.ok(!r.includes('--turn-screen-off')); assert.ok(argumentos(sanear({ pantallaOff: true }), { serial: 'A' }).includes('--turn-screen-off'));
+  for (const m of Object.values(MODOS)) for (const v of [true, false]) assert.equal(sanear(m, sanear({ pantallaOff: v })).pantallaOff, v);
+  assert.ok(argumentos(sanear({ fps: '60' }), { serial: 'A' }).includes('--max-fps=60'));
+  assert.ok(!r.some((x) => x.startsWith('--record') || x.startsWith('--max-fps') || x.startsWith('--video-buffer') || x === '--no-audio'));
 });
 test('argumentos según el celular y el modo de control', () => {
   assert.ok(argumentos(sanear({}), { serial: 'A', sdk: 29 }).includes('--no-audio'));
@@ -148,7 +152,7 @@ test('FPS bajos: se distinguen de una imagen quieta y se explica quién frena', 
   assert.match(explicarFps({ ahorro: true, calor: 3 }), /ahorro de batería/); assert.match(explicarFps({ calor: 2 }), /caliente/);
   assert.match(explicarFps({ calor: 0, saltados: 20 }), /la PC no llega/); assert.match(explicarFps({ calor: 0, saltados: 0, pantallaOff: true }), /dentro del propio juego.*pantalla/);
   const { sanear, MODOS } = require('../electron/ajustes');
-  assert.equal(sanear({ fps: '45' }).fps, '60'); for (const m of Object.values(MODOS)) assert.ok(Number(m.fps) >= 60);
+  assert.equal(sanear({ fps: '45' }).fps, '0'); for (const m of Object.values(MODOS)) assert.ok(m.fps === '0' || Number(m.fps) >= 60);
 });
 
 test('la tecla maestra es una sola para todos los perfiles', () => {
@@ -181,7 +185,9 @@ test('controles nuevos: se guardan completos y con límites', () => {
 test('quien usaba un modo de antes pasa al mismo, ya nítido; lo hecho a mano no se toca', () => {
   const { sanear, ponerAlDia, modoActual, MODOS } = require('../electron/ajustes');
   assert.equal(modoActual(sanear(ponerAlDia({ tam: '1280', fps: '60', codec: 'h264', bitrate: 8 }))), 'medio'); assert.equal(modoActual(sanear(ponerAlDia({ tam: '1024', fps: '90', codec: 'h264', bitrate: 8, aespera: 30 }))), 'rapido');
-  const mia = { tam: '1024', fps: '60', codec: 'h265', bitrate: 6 }; assert.equal(ponerAlDia(mia), mia);
+  const mia = { tam: '1024', fps: '60', codec: 'h265', bitrate: 6 }; assert.deepEqual(ponerAlDia(mia), { ...mia, giro: 'pausa', pantallaOff: false });
+  assert.deepEqual(ponerAlDia({ calidad: 2, tam: '1920', fps: '120', codec: 'h264', bitrate: 12, giro: 'seguido' }), { calidad: 2, tam: '1920', fps: '0', codec: 'h264', bitrate: 12, giro: 'pausa', pantallaOff: false });
+  const nueva = sanear({ fps: '120', giro: 'seguido' }); assert.equal(ponerAlDia(nueva), nueva, 'lo que elija después se respeta');
   const guardado = sanear({ ...MODOS.frio, tam: '1024', bitrate: 4 }); assert.equal(sanear(ponerAlDia(guardado)).tam, '1024', 'una vez al día, no se vuelve a cambiar');
   assert.equal(modoActual(sanear({})), 'medio'); for (const m of ['medio', 'rapido']) assert.ok(Number(MODOS[m].tam) >= 1600);
 });

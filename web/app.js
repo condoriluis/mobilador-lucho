@@ -60,9 +60,9 @@ const grupo = (titulo, filas) => `<section class="tarjeta filas"><h2>${titulo}</
 const tarjeta = (filas) => `<section class="tarjeta filas">${filas.join('')}</section>`;
 
 // ---------- secciones ----------
-const MODOS = [['frio', 'Menos calor', '1280 px, 60 FPS'], ['medio', 'Equilibrado', '1920 px, 60 FPS'], ['rapido', 'Menor latencia', '1600 px, 90 FPS'], ['maximo', 'Máxima calidad', 'Original, 60 FPS']];
+const MODOS = [['frio', 'Menos calor', '1280 px, 60 FPS'], ['medio', 'Equilibrado', '1920 px, FPS del juego'], ['rapido', 'Menor latencia', '1600 px, FPS del juego'], ['maximo', 'Máxima calidad', 'Original, FPS del juego']];
 const TAMANOS = [['800', '800 px'], ['1024', '1024 px'], ['1280', '1280 px'], ['1600', '1600 px'], ['1920', '1920 px'], ['0', 'Original']];
-const FPS = [['30', '30'], ['60', '60'], ['90', '90'], ['120', '120']];
+const FPS = [['0', 'Sin límite'], ['30', '30'], ['60', '60'], ['90', '90'], ['120', '120']];
 const VENTANAS = [['normal', 'Ventana'], ['sinbordes', 'Sin bordes'], ['completa', 'Pantalla completa']];
 
 function jugar() {
@@ -160,7 +160,7 @@ const pantalla = () => grupo('Ventana del juego', A().control === 'propio' ? [
   A().ventana !== 'completa' && fRango('juegoPct', 'Ventana', '', 30, 100, 5, ' %'),
   fSw('verDatos', 'Mostrar FPS y ping', ''), fSw('verTeclas', 'Mostrar las teclas', ''),
   fRango('opacidad', 'Opacidad de las teclas', '', 10, 100, 5, ' %'),
-  elige('giro', 'Giro de la cámara (F3)', [['pausa', '1, con pausa'], ['dedos', '2, dos dedos'], ['seguido', '3, seguido']]),
+  elige('giro', 'Giro de la cámara (F3)', [['pausa', 'Normal'], ['dedos', 'Dos dedos'], ['seguido', 'Seguido'], ['continuo', 'Continuo (prueba)']]),
   elige('envio', 'Envío de la cámara', [['125', '125 Hz, recomendado'], ['250', '250 Hz'], ['500', '500 Hz'], ['1000', '1000 Hz']]),
 ] : [elige('ventana', 'Tamaño', VENTANAS), elige('ajuste', 'Ajuste', [['letterbox', 'Proporcional'], ['stretched', 'Estirar']]), fSw('encima', 'Siempre encima', '')]);
 const movil = () => grupo('Celular', [

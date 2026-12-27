@@ -5,16 +5,16 @@ const ESQUEMA = {
   serial: { t: 'texto', max: 80, def: '' },
   tam: { t: 'lista', v: ['800', '1024', '1280', '1600', '1920', '0'], def: '1920' },
   // Sin 45: en una pantalla de 60 Hz obliga a saltarse cuadros de forma irregular y se ve a tirones. Quien lo tuviera pasa a 60.
-  fps: { t: 'lista', v: ['30', '60', '90', '120'], def: '60' },
+  fps: { t: 'lista', v: ['30', '60', '90', '120', '0'], def: '0' },
   codec: { t: 'lista', v: ['h264', 'h265', 'av1'], def: 'h264' },
   bitrate: { t: 'entero', min: 2, max: 60, def: 18 },
-  calidad: { t: 'entero', min: 2, max: 2, def: 2 }, // marca de los ajustes ya puestos al día (ver ponerAlDia)
+  calidad: { t: 'entero', min: 3, max: 3, def: 3 }, // marca de los ajustes ya puestos al día (ver ponerAlDia)
   ajuste: { t: 'lista', v: ['letterbox', 'stretched'], def: 'letterbox' },
   ventana: { t: 'lista', v: ['normal', 'sinbordes', 'completa'], def: 'normal' },
   encima: { t: 'bool', def: false },
   espera: { t: 'lista', v: ['0', '20', '50'], def: '0' },
   gpu: { t: 'bool', def: true },
-  pantallaOff: { t: 'bool', def: true },
+  pantallaOff: { t: 'bool', def: false }, // solo si se pide: con la pantalla apagada, muchos celulares entregan peor la imagen
   despierto: { t: 'bool', def: true },
   aviso: { t: 'entero', min: 38, max: 48, def: 42 },
   auto: { t: 'bool', def: true },
@@ -31,7 +31,7 @@ const ESQUEMA = {
   color: { t: 'lista', v: ['cian', 'violeta', 'rojo', 'verde'], def: 'cian' },
   verTeclas: { t: 'bool', def: true },
   // Cómo sigue la mira al llegar al borde de la pantalla. Cada juego lo lleva mejor de una forma (ver web/juego.js).
-  giro: { t: 'lista', v: ['pausa', 'dedos', 'seguido'], def: 'pausa' },
+  giro: { t: 'lista', v: ['pausa', 'dedos', 'seguido', 'continuo'], def: 'pausa' },
   // FPS, ping, temperatura y batería a la vista durante la partida.
   verDatos: { t: 'bool', def: true },
   perfil: { t: 'entero', min: 0, max: 499, def: 0 },
@@ -56,19 +56,22 @@ const ATAJOS = ['atajoTeclas', 'atajoEditar', 'atajoVolver', 'atajoTerminar'];
 const GLOBAL = /^(F([1-9]|1[0-9]|2[0-4])|Insert|Home|End|PageUp|PageDown)$/;
 
 // La imagen se estira hasta el tamaño de la ventana: con menos píxeles que ella se ve borrosa. Salvo «Menos calor», todos
-// llegan con nitidez a una pantalla grande. Los Mbps acompañan al tamaño: si faltan, la imagen se emborrona al moverse.
+// llegan con nitidez a una pantalla grande. Ninguno toca la pantalla del celular: eso lo decide cada quien. Los Mbps acompañan al tamaño: si faltan, la imagen se emborrona al moverse.
 const MODOS = {
-  frio: { tam: '1280', fps: '60', codec: 'h264', bitrate: 8, espera: '0', aespera: 50, pantallaOff: true },
-  medio: { tam: '1920', fps: '60', codec: 'h264', bitrate: 18, espera: '0', aespera: 50, pantallaOff: true },
-  rapido: { tam: '1600', fps: '90', codec: 'h264', bitrate: 16, espera: '0', aespera: 30, pantallaOff: true },
-  maximo: { tam: '0', fps: '60', codec: 'h264', bitrate: 32, espera: '0', aespera: 50, pantallaOff: true },
+  frio: { tam: '1280', fps: '60', codec: 'h264', bitrate: 8, espera: '0', aespera: 50 },
+  medio: { tam: '1920', fps: '0', codec: 'h264', bitrate: 18, espera: '0', aespera: 50 },
+  rapido: { tam: '1600', fps: '0', codec: 'h264', bitrate: 16, espera: '0', aespera: 30 },
+  maximo: { tam: '0', fps: '0', codec: 'h264', bitrate: 32, espera: '0', aespera: 50 },
 };
 /** Hasta la 0.3.13 los modos traían mucha menos resolución. Quien usara uno pasa al mismo modo, ya nítido. */
 const MODOS_VIEJOS = { frio: ['1024', '60', 'h264', 4], medio: ['1280', '60', 'h264', 8], rapido: ['1024', '90', 'h264', 8], maximo: ['0', '120', 'h265', 20] };
+const MODOS_2 = { medio: ['1920', '60', 'h264', 18], rapido: ['1600', '90', 'h264', 16], maximo: ['0', '60', 'h264', 32] };
 function ponerAlDia(crudo) {
-  if (!crudo || typeof crudo !== 'object' || crudo.calidad) return crudo;
-  const m = Object.keys(MODOS_VIEJOS).find((k) => MODOS_VIEJOS[k].every((v, i) => crudo[['tam', 'fps', 'codec', 'bitrate'][i]] === v));
-  return m ? { ...crudo, ...MODOS[m] } : crudo;
+  if (!crudo || typeof crudo !== 'object' || crudo.calidad >= 3) return crudo;
+  const cual = (modos) => Object.keys(modos).find((k) => modos[k].every((v, i) => crudo[['tam', 'fps', 'codec', 'bitrate'][i]] === v));
+  const m = crudo.calidad ? cual(MODOS_2) : cual(MODOS_VIEJOS);
+  // La pantalla del celular queda encendida y el giro vuelve al normal (el de QtScrcpy), una sola vez; el tope de 120 FPS pasa a no tener tope, como scrcpy de fábrica.
+  return { ...crudo, ...(m ? MODOS[m] : crudo.fps === '120' ? { fps: '0' } : {}), giro: 'pausa', pantallaOff: false };
 }
 
 // Código de tecla como lo da el navegador (KeyW, Space, ShiftLeft) o un botón del mouse (Mouse0..Mouse4).
