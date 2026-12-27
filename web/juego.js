@@ -44,6 +44,7 @@ function soltarTodo() {
 /** Prepara el juego con un perfil: crea las fichas y los botones que escuchan cada tecla. */
 function montar(dato) {
   ultimo = dato;
+  document.documentElement.dataset.color = dato.color || 'cian';
   giro = dato.giro || giro;
   tamano = dato.tamano; atajos = dato.atajos || atajos;
   altoMarco = dato.marco || 0; anchoPanel = dato.panel || 0;
@@ -343,12 +344,12 @@ function acomodarPanel() {
   pista.textContent = editor.aviso || (editor.escucha ? 'Pulsa la tecla' : editor.sel < 0 ? 'Arrastra uno, o haz doble clic' : '');
   pista.classList.toggle('alerta', !!editor.aviso);
   // Los que tienen ajustes los muestran en lugar de la lista; un clic en un sitio vacío, o la flecha, vuelve a ella.
-  const k = borrador && borrador.teclas[editor.sel], ajustes = !!k && editor.verAjustes && !['toque', 'libre'].includes(k.tipo);
+  const k = borrador && borrador.teclas[editor.sel], ajustes = !!k && (editor.verAjustes === 'todo' || (editor.verAjustes && !['toque', 'libre'].includes(k.tipo)));
   lateral.classList.toggle('ajustes', ajustes);
   document.getElementById('titulo-panel').textContent = ajustes ? CONTROLES.find((c) => c[0] === k.tipo)[1] : 'Editor de controles';
   lateral.classList.toggle('arrastrando', !!editor.arrastre && !anchoPanel);
 }
-const editor = new EditorTeclas({ alPintar: acomodarPanel, leer: () => borrador, escribir: (nuevo) => { borrador = nuevo; editor.pintar(); },
+const editor = new EditorTeclas({ alPintar: acomodarPanel, cual: () => indiceBorrador, leer: () => borrador, escribir: (nuevo) => { borrador = nuevo; editor.pintar(); },
   reservadas: () => ({ F11: 'Pantalla completa', [atajos.teclas]: 'Mostrar las teclas', [atajos.editar]: 'Editar las teclas', [atajos.volver]: 'Volver al juego', [atajos.terminar]: 'Terminar' }) });
 
 function editar() {
@@ -443,7 +444,8 @@ lateral.addEventListener('click', (e) => {
   if (!b) return;
   const orden = b.dataset.b;
   if (orden === 'nuevo') cambiarPerfil('nuevo');
-  if (orden === 'reiniciar') { borrador = structuredClone(original); Object.assign(editor, { sel: -1, escucha: '', nuevo: -1, aviso: '' }); editor.pintar(); }
+  if (orden === 'deshacer') editor.deshacer();
+  if (orden === 'reiniciar') { editor.cambiar(() => {}); borrador = structuredClone(original); Object.assign(editor, { sel: -1, escucha: '', nuevo: -1, aviso: '' }); editor.pintar(); }
   if (orden === 'lista') { editor.escucha = ''; editor.sel = -1; editor.pintar(); }
   if (orden === 'lado') lateral.classList.toggle('izquierda');
   if (orden === 'guardar') dejarDeEditar(true);

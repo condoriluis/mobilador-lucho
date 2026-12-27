@@ -297,7 +297,7 @@ function informe() {
 }
 function avisarCapa() {
   if (!capa || capa.isDestroyed()) return;
-  capa.webContents.send('juego', { tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], indice: ajustes.perfil, giro: ajustes.giro, perfiles: ajustes.perfiles.map((p) => p.nombre), verTeclas: ajustes.verTeclas,
+  capa.webContents.send('juego', { tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], indice: ajustes.perfil, color: ajustes.color, giro: ajustes.giro, perfiles: ajustes.perfiles.map((p) => p.nombre), verTeclas: ajustes.verTeclas,
     marco: sesion.caja && !sesion.caja.completa ? MARCO : 0, panel: panelPuesto, opacidad: ajustes.opacidad,
     atajos: { teclas: ajustes.atajoTeclas, editar: ajustes.atajoEditar, volver: ajustes.atajoVolver, terminar: ajustes.atajoTerminar } });
 }
@@ -700,7 +700,7 @@ function proteger(v) {
 const esDe = (evento, v) => !!v && !v.isDestroyed() && evento.sender === v.webContents && evento.senderFrame === v.webContents.mainFrame;
 
 function abrirVentana() {
-  ventana = new BrowserWindow({ width: 1180, height: 760, minWidth: 380, minHeight: 560, backgroundColor: '#111315', title: 'Mobilador USB', show: false,
+  ventana = new BrowserWindow({ width: 1180, height: 760, minWidth: 380, minHeight: 560, backgroundColor: '#0c0f14', title: 'Mobilador USB', show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
   proteger(ventana);
   ventana.loadFile(web('index.html'));

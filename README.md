@@ -1,4 +1,7 @@
-# Mobilador USB
+# Mobilador LcZ
+
+El plan del proyecto está en [docs/ESPECIFICACION.md](docs/ESPECIFICACION.md). El instalador y la app de Android todavía
+llevan el nombre anterior, Mobilador USB.
 
 Juega en tu PC con Windows los juegos de tu celular Android, con teclado, mouse o mando.
 Mobilador USB, de luchodev, es un panel de control sencillo: por dentro usa [scrcpy](https://github.com/Genymobile/scrcpy) y ADB.
@@ -12,7 +15,7 @@ Mobilador USB, de luchodev, es un panel de control sencillo: por dentro usa [scr
     movimiento, mira con el mouse y macros (una tecla que toca varios puntos, a la vez o uno tras otro, con
     repetición opcional). Las teclas se editan sobre una captura o en vivo encima del juego.
   - **Directo**: el mouse toca la pantalla y el teclado escribe.
-- **Video, Rendimiento y Audio**: resolución, FPS, códec, calidad, latencia, pantalla del celular apagada y aviso de temperatura.
+- **Ajustes**: en una sola página, imagen, ventana del juego, sonido, celular, color de la app y atajos.
 - **Atajos**: las teclas para mostrar las teclas, volver al juego, terminar y soltar el cursor se pueden cambiar.
 - **Celulares**: elegir celular, pasar de USB a Wi-Fi y guía para activar la depuración USB.
 

@@ -64,7 +64,8 @@ function completarTecla(k) {
 
 class EditorTeclas {
   /** `reservadas()` devuelve las teclas que ya son atajos de la app: { código: para qué sirve }. */
-  constructor({ leer, escribir, reservadas = () => ({}), alPintar = () => {} }) {
+  constructor({ leer, escribir, reservadas = () => ({}), alPintar = () => {}, cual = () => 0 }) {
+    this.cual = cual; Object.assign(this, { pasado: [], futuro: [], dePerfil: null, serie: '' });
     this.alPintar = alPintar;
     this.leer = leer; this.escribir = escribir; this.reservadas = reservadas;
     this.aviso = ''; this.nuevo = -1; this.clicAnterior = null;
@@ -89,6 +90,13 @@ class EditorTeclas {
       escena.addEventListener('pointerdown', (e) => this.alBajar(e));
       escena.addEventListener('pointermove', (e) => this.alMover(e));
       escena.addEventListener('click', (e) => this.alClicEnMapa(e));
+      // Clic derecho en un control: sus ajustes, sin cambiarle la tecla.
+      escena.addEventListener('contextmenu', (e) => {
+        const f = e.target.closest('.ficha');
+        if (!this.leer() || this.sinMenu) return;
+        e.preventDefault();
+        if (f) { Object.assign(this, { sel: Number(f.dataset.i), escucha: '', nuevo: -1, aviso: '', verAjustes: 'todo' }); this.pintar(); }
+      });
       for (const fin of ['pointerup', 'pointercancel']) escena.addEventListener(fin, () => this.alSoltar());
     }
     if (panel.editor !== this) {
@@ -102,7 +110,29 @@ class EditorTeclas {
     this.pintar();
   }
 
-  cambiar(fn) {
+  /** Empieza de cero el historial: se llama al pasar a otro perfil. */
+  olvidar() { this.pasado = []; this.futuro = []; this.dePerfil = this.cual(); this.serie = ''; }
+  /** Deshace (o rehace) el último cambio de este perfil. */
+  deshacer(rehacer = false) {
+    if (this.dePerfil !== this.cual()) this.olvidar();
+    const de = rehacer ? this.futuro : this.pasado, a = rehacer ? this.pasado : this.futuro;
+    if (!de.length) return;
+    a.push(structuredClone(this.leer()));
+    Object.assign(this, { sel: -1, escucha: '', nuevo: -1, aviso: '', serie: '' });
+    this.escribir(de.pop());
+  }
+  /** Copia el control elegido al lado. La mira no: solo hay una. */
+  duplicar() {
+    const k = this.leer().teclas[this.sel];
+    if (!k || k.tipo === 'mira') return;
+    this.cambiar((p) => { this.sel = p.teclas.push({ ...structuredClone(k), x: Math.min(98, k.x + 4), y: Math.min(96, k.y + 5) }) - 1; });
+  }
+  /** `serie`: los cambios seguidos del mismo tipo (una flecha mantenida) se deshacen de una vez. */
+  cambiar(fn, serie = '') {
+    if (this.dePerfil !== this.cual()) this.olvidar();
+    const ahora = performance.now();
+    if (!serie || serie !== this.serie || ahora - this.cuando > 800) { this.pasado.push(structuredClone(this.leer())); if (this.pasado.length > 100) this.pasado.shift(); }
+    this.futuro = []; this.serie = serie; this.cuando = ahora;
     const p = structuredClone(this.leer());
     fn(p, p.teclas[this.sel] || {});
     this.escribir(p);
@@ -200,7 +230,7 @@ class EditorTeclas {
     const deMira = mias.includes(p.cursor) && p.teclas.some((t) => t.tipo === 'mira') ? '<p class="alerta">Es la tecla maestra: en el juego cambiará entre cursor y mira.</p>' : '';
     return `<div class="editor">${this.aviso ? `<p class="alerta">${escaparHtml(this.aviso)}</p>` : ''}${cuerpo}${deMira}
     <label for="nombre-tecla">Nombre</label><input id="nombre-tecla" type="text" maxlength="40" value="${escaparHtml(k.nombre)}" data-c="nombre">
-    <button type="button" class="boton" data-e="quitar">Eliminar</button></div>`;
+    <button type="button" class="boton" data-e="quitar">Eliminar</button>${k.tipo === 'mira' ? '' : '<button type="button" class="boton" data-e="duplicar">Duplicar</button>'}</div>`;
   }
 
   // ---------- eventos ----------
@@ -215,12 +245,28 @@ class EditorTeclas {
     if (orden === 'mas') this.cambiar((_, k) => { const n = k.puntos.length; k.puntos.push({ x: Math.min(96, k.x + 6 * (n + 1)), y: k.y }); });
     if (orden === 'menos') this.cambiar((_, k) => { k.puntos.pop(); });
     if (orden === 'quitar') this.quitar(this.sel);
+    if (orden === 'duplicar') this.duplicar();
   }
   alCambiar(e) {
     const campo = e.target.dataset.c;
     if (campo) this.cambiar((_, k) => { k[campo] = e.target.type === 'range' ? Number(e.target.value) : e.target.value; });
   }
+  /** Sin esperar ninguna tecla: Ctrl+Z, Ctrl+Y, Ctrl+D, Supr y las flechas para afinar el sitio. */
+  atajo(e) {
+    if (!this.escena || !this.escena.isConnected || !this.leer() || e.target.matches('input, select')) return false;
+    const ctrl = e.ctrlKey || e.metaKey, elegido = this.sel >= 0;
+    if (ctrl && (e.code === 'KeyZ' || e.code === 'KeyY')) this.deshacer(e.code === 'KeyY' || e.shiftKey);
+    else if (ctrl && e.code === 'KeyD' && elegido) this.duplicar();
+    else if (!ctrl && e.code === 'Delete' && elegido) this.quitar(this.sel);
+    else if (!ctrl && elegido && /^Arrow/.test(e.code)) {
+      const d = e.shiftKey ? 2 : 0.3, x = { ArrowLeft: -d, ArrowRight: d }[e.code] || 0, y = { ArrowUp: -d, ArrowDown: d }[e.code] || 0;
+      const lugar = (v, min, max) => Math.round(Math.min(max, Math.max(min, v)) * 10) / 10;
+      this.cambiar((_, k) => { k.x = lugar(k.x + x, 2, 98); k.y = lugar(k.y + y, 4, 96); }, `mover${this.sel}`);
+    } else return false;
+    return true;
+  }
   alTeclear(e) {
+    if (!this.escucha && this.atajo(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (!this.escucha || !this.panel || !this.panel.isConnected) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.repeat) return;
@@ -299,7 +345,7 @@ class EditorTeclas {
   pasar(campo, d, espera) {
     const k = this.leer().teclas[this.sel];
     if (!k) return;
-    this.cambiar((_, q) => { q[campo] = Math.min(200, Math.max(1, Math.round(q[campo]) + d)); });
+    this.cambiar((_, q) => { q[campo] = Math.min(200, Math.max(1, Math.round(q[campo]) + d)); }, `${campo}${this.sel}`);
     this.pasando = setTimeout(() => this.pasar(campo, d, 45), espera);
   }
   /** Clic en el mapa: la × quita; en un sitio vacío, un clic deja de esperar y dos ponen un botón nuevo ahí. */

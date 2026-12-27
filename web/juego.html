@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
-<title>Mobilador USB</title>
+<title>Mobilador LcZ</title>
 <link rel="stylesheet" href="piezas.css">
 <link rel="stylesheet" href="juego.css">
 </head>
 <body>
 <header id="marco" hidden>
-  <span>Mobilador USB</span>
+  <svg class="logo" viewBox="30 58 196 140" width="22" height="16" aria-hidden="true"><path class="l" d="M36 64h30v98h39l-15 30H36z"/><path class="z" d="M118 64h102l-49 98h45l-15 30h-99l49-98h-48z"/></svg><span>Mobilador LcZ</span>
   <button type="button" data-m="teclas" class="conTexto" title="Configurar las teclas (F2)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.5h13v7h-13zM4 7h1M7.500 7h1M11 7h1M5 9.500h6"/></svg>Teclas</button>
   <button type="button" data-m="menos" aria-label="Achicar la ventana" title="Achicar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
   <button type="button" data-m="mas" aria-label="Agrandar la ventana" title="Agrandar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg></button>
@@ -22,7 +22,7 @@
 <div id="guia" role="status"></div>
 <button type="button" id="flotante" title="Configurar las teclas" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.5h13v7h-13zM4 7h1M7.500 7h1M11 7h1M5 9.500h6"/></svg>Teclas</button>
 <aside id="lateral" aria-label="Editor de controles" hidden>
-  <header><button type="button" data-b="lista" title="Volver a los controles" aria-label="Volver a los controles"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3l-5 5l5 5"/></svg></button><strong id="titulo-panel">Editor de controles</strong><button type="button" data-b="reiniciar" title="Reiniciar: deshacer los cambios" aria-label="Reiniciar: deshacer los cambios"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.500-3.500M3 2v3h3"/></svg></button><button type="button" data-b="lado" title="Cambiar de lado" aria-label="Cambiar de lado"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M5 5l-3 3l3 3M11 5l3 3l-3 3"/></svg></button></header>
+  <header><button type="button" data-b="lista" title="Volver a los controles" aria-label="Volver a los controles"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3l-5 5l5 5"/></svg></button><strong id="titulo-panel">Editor de controles</strong><button type="button" data-b="deshacer" title="Deshacer (Ctrl Z)" aria-label="Deshacer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3 2.500 6.500 6 10M3 6.500h6.500a4 4 0 0 1 0 7H7"/></svg></button><button type="button" data-b="reiniciar" title="Reiniciar: deshacer los cambios" aria-label="Reiniciar: deshacer los cambios"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.500-3.500M3 2v3h3"/></svg></button><button type="button" data-b="lado" title="Cambiar de lado" aria-label="Cambiar de lado"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M5 5l-3 3l3 3M11 5l3 3l-3 3"/></svg></button></header>
   <div id="esquema"><select id="perfiles" aria-label="Perfil"></select><button type="button" data-b="nuevo" title="Perfil nuevo" aria-label="Perfil nuevo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button></div>
   <p id="pista" role="status"></p>
   <div id="paleta"></div>

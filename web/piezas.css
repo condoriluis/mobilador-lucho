@@ -1,12 +1,16 @@
-/* Piezas comunes del panel y de la capa del juego. Solo modo oscuro; un único acento verde grisáceo. */
-:root { color-scheme: dark; --fondo: #111315; --lado: #16181b; --tarjeta: #1a1d20; --linea: #2a2f34; --borde: #3a4046; --boton: #23272b; --tinta: #e6e8ea; --suave: #a3aab1; --acento: #8db5ac; --acento-fondo: #263533; --alerta: #dcb27c; }
+/* Piezas comunes del panel y de la capa del juego. Solo modo oscuro; grafito azulado y un único acento, que se elige en Ajustes. */
+:root { color-scheme: dark; --fondo: #0c0f14; --lado: #10141b; --tarjeta: #151a23; --linea: #232a36; --borde: #36404f; --boton: #1d2430; --tinta: #eef1f5; --suave: #9aa5b4; --acento: #3cc4e8; --acento-fondo: #1f2532; --alerta: #e8c964; }
+:root[data-color=violeta] { --acento: #a48bff; }
+:root[data-color=rojo] { --acento: #ff6474; }
+:root[data-color=verde] { --acento: #4fd68c; }
+.logo { flex: none; } .logo .l { fill: var(--tinta); } .logo .z { fill: var(--acento); }
 * { box-sizing: border-box; min-width: 0; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .55; }
 :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 * { scrollbar-width: thin; scrollbar-color: var(--borde) transparent; }
-.enlace:hover { color: #b6d5cd; }
+.enlace:hover { color: color-mix(in srgb, var(--acento) 70%, #fff); }
 .nombre { font-weight: 600; }
 .ayuda { color: var(--suave); font-size: 15px; }
 .alerta { color: var(--alerta); }
@@ -27,11 +31,11 @@ button:disabled { cursor: default; opacity: .55; }
 input[type=text], select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #6d757d; border-radius: 8px; background: var(--fondo); }
 label { display: block; margin-bottom: 6px; font-weight: 600; }
 
-.ficha { position: absolute; transform: translate(-50%, -50%); min-width: 28px; height: 28px; padding: 0 6px; border: 1.500px solid #9aa2a9; border-radius: 14px; background: rgba(17, 19, 21, .82); color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: grab; touch-action: none; user-select: none; }
+.ficha { position: absolute; transform: translate(-50%, -50%); min-width: 28px; height: 28px; padding: 0 6px; border: 1.500px solid #9aa2a9; border-radius: 14px; background: rgba(12, 15, 20, .82); color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: grab; touch-action: none; user-select: none; }
 .ficha { display: flex; align-items: center; justify-content: center; }
 /* Aros: caminar, deslizar y zoom. Cada tecla va en su sitio y se cambia pulsándola. */
-.ficha:is(.palanca, .deslizar, .zoom) { aspect-ratio: 1; min-width: 0; border-radius: 50%; padding: 0; background: rgba(17, 19, 21, .3); }
-.pieza { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; background: rgba(17, 19, 21, .85); font-weight: 700; font-size: 12px; }
+.ficha:is(.palanca, .deslizar, .zoom) { aspect-ratio: 1; min-width: 0; border-radius: 50%; padding: 0; background: rgba(12, 15, 20, .3); }
+.pieza { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; background: rgba(12, 15, 20, .85); font-weight: 700; font-size: 12px; }
 .ficha:is(.palanca, .deslizar, .zoom) .pieza { position: absolute; transform: translate(-50%, -50%); }
 .pieza.arriba { left: 50%; top: 18%; } .pieza.izquierda { left: 18%; top: 50%; } .pieza.abajo { left: 50%; top: 82%; } .pieza.derecha { left: 82%; top: 50%; }
 .deslizar .pieza.arriba { top: 0; } .deslizar .pieza.izquierda { left: 0; } .deslizar .pieza.abajo { top: 100%; } .deslizar .pieza.derecha { left: 100%; }
@@ -42,12 +46,12 @@ label { display: block; margin-bottom: 6px; font-weight: 600; }
 .centro { width: 45%; height: 45%; fill: none; stroke: rgba(230, 232, 234, .75); stroke-width: 2.500; stroke-linecap: round; stroke-linejoin: round; }
 .tirador { position: absolute; right: 10%; bottom: 10%; width: 14px; height: 14px; border-right: 3px solid var(--acento); border-bottom: 3px solid var(--acento); border-radius: 0 0 5px 0; cursor: nwse-resize; }
 /* Apuntar: una cruz pequeña con la tecla maestra y, a los lados, X e Y. Las flechas salen al acercarse o elegirla. */
-.ficha.mira { gap: 3px; height: 40px; padding: 0 4px; border-color: transparent; border-radius: 20px; background: rgba(17, 19, 21, .45); }
+.ficha.mira { gap: 3px; height: 40px; padding: 0 4px; border-color: transparent; border-radius: 20px; background: rgba(12, 15, 20, .45); }
 .cruz { display: grid; place-items: center; width: 38px; height: 38px; border: 1.500px solid var(--acento); border-radius: 50%; }
 .cruz .pieza { min-width: 0; height: 20px; padding: 0 5px; font-size: 11px; }
 .eje { position: relative; min-width: 38px; text-align: center; font-variant-numeric: tabular-nums; }
 .eje em { font-style: normal; font-size: 11px; }
-.eje s { position: absolute; left: 50%; display: none; place-items: center; width: 30px; height: 20px; transform: translateX(-50%); border-radius: 5px; background: rgba(17, 19, 21, .85); text-decoration: none; cursor: pointer; line-height: 1; }
+.eje s { position: absolute; left: 50%; display: none; place-items: center; width: 30px; height: 20px; transform: translateX(-50%); border-radius: 5px; background: rgba(12, 15, 20, .85); text-decoration: none; cursor: pointer; line-height: 1; }
 .eje s:first-child { bottom: 100%; } .eje s:last-child { top: 100%; }
 .ficha.mira:is(:hover, [aria-pressed=true]) .eje s { display: grid; }
 .eje s:hover { background: var(--acento); color: var(--fondo); }
@@ -63,7 +67,7 @@ label { display: block; margin-bottom: 6px; font-weight: 600; }
 :is(.paleta, #paleta) svg { width: 24px; height: 24px; fill: none; stroke: var(--acento); stroke-width: 1.400; stroke-linecap: round; stroke-linejoin: round; }
 .lados { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .lados .capta { padding: 0 8px; font-size: 13px; }
-.ficha[aria-pressed=true] { border-color: var(--acento); box-shadow: 0 0 0 2px rgba(141, 181, 172, .35); z-index: 1; }
+.ficha[aria-pressed=true] { border-color: var(--acento); box-shadow: 0 0 0 2px color-mix(in srgb, var(--acento) 35%, transparent); z-index: 1; }
 .capta { text-align: left; }
 .capta[aria-pressed=true] { border-color: var(--acento); }
 .trio { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -83,7 +87,7 @@ label { display: block; margin-bottom: 6px; font-weight: 600; }
 /* Al editar, teclas claras sobre el juego oscurecido: se leen de un vistazo. */
 :is(.editando #video, .escena) .ficha:not(.palanca, .deslizar, .zoom, .mira, .esperando) { border-color: transparent; background: var(--tinta); color: var(--fondo); }
 :is(.editando #video, .escena) .pieza:not(.esperando) { background: var(--tinta); color: var(--fondo); }
-:is(.editando #video, .escena) .ficha:is(.palanca, .deslizar, .zoom) { border: 2px solid var(--acento); background: rgba(141, 181, 172, .12); }
+:is(.editando #video, .escena) .ficha:is(.palanca, .deslizar, .zoom) { border: 2px solid var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); }
 :is(.editando #video, .escena) .ficha.punto { background: var(--acento); }
 :is(.editando #video, .escena) .ficha.mira { background: none; }
 :is(.editando #video, .escena) .eje em { text-shadow: 0 0 3px #000, 0 0 3px #000; }
