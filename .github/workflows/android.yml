@@ -1,0 +1,37 @@
+# Genera la app de Android. En pausa: solo se lanza a mano y no publica nada, deja el APK como archivo del proceso.
+name: Android
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # La app de Android: el servicio de teclas (C, con el NDK) y la app (Gradle).
+      - name: App de Android
+        run: |
+          npm run scrcpy
+          sh android/nativo/compilar.sh
+          cd android
+          # El servidor de donde bajan las piezas de Android a veces responde que está saturado: se insiste.
+          for intento in 1 2 3; do
+            if JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon --console=plain assembleRelease; then break; fi
+            [ "$intento" = 3 ] && exit 1
+            sleep 90
+          done
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Mobilador-USB-Android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mobilador-USB-Android
+          path: ${{ runner.temp }}/Mobilador-USB-Android.apk
