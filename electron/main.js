@@ -9,6 +9,7 @@ const { crearAdb, ipValida, SERIAL } = require('./adb');
 const { argumentos, leerFps, fpsBajos, explicarFps, explicar, encajar, lineaCmd } = require('./scrcpy');
 const { abrirControl } = require('./control');
 const { lineasDePerfil, rutaMotor } = require('./motor');
+const lector = require('./lector');
 const nativa = require('./ventana-nativa');
 const paquete = require('../package.json');
 
@@ -291,8 +292,13 @@ function pasarPerfil() {
   if (lineas.join() === sesion.perfilPasado) return; // la opacidad, por ejemplo, no le importa: no se levanta ningún dedo
   sesion.perfilPasado = lineas.join(); alMotorDecir(...lineas);
 }
-/** El motor escucha solo con el juego delante y sin editar. */
-function motorAtento() { alMotorDecir(`juego ${capa && !capa.isDestroyed() && capa.isFocused() && !enPausa && !editorAbierto ? 1 : 0}`); }
+/** El motor escucha solo con el juego delante y sin editar. El mouse se lo pasa el lector, desde este mismo programa. */
+function motorAtento() {
+  const si = !!(sesion.control?.motor && capa && !capa.isDestroyed() && capa.isFocused() && !enPausa && !editorAbierto);
+  const directo = lector.atender(path.dirname(rutaMotor(app)), si ? sesion.control.buzon : 0) && si && !!sesion.control.buzon;
+  if (si) medida.directo = directo;
+  alMotorDecir(`lector ${directo ? 1 : 0}`, `juego ${si ? 1 : 0}`);
+}
 function alMotor(que, dato) {
   if (que === 'medidas') medida.motor = dato;
   // Escritorio remoto o tableta: el mouse no da movimiento relativo, así que se usa el que ve la ventana.
@@ -313,9 +319,8 @@ function medirDesdeCero() { Object.assign(medida, { capa: null, motor: null, ata
 function informe() {
   const c = medida.capa || {}, f = [...medida.fps].sort((a, b) => a - b), p = medida.pausas, ms = (n) => (n / 1e6).toFixed(0), d = elegido();
   return ['Mobilador USB ' + paquete.version, `Celular: ${d ? `${d.nombre}, Android ${d.android}, ${d.wifi ? 'Wi-Fi' : 'USB'}` : '-'}`, `Modo: ${ajustes.control}, ${ajustes.tam} px, ${ajustes.fps === '0' ? 'sin tope de' : ajustes.fps} FPS, pantalla ${ajustes.pantallaOff ? 'apagada' : 'encendida'}, ${ajustes.codec}, ${ajustes.bitrate} Mbps, ventana ${ajustes.ventana} ${ajustes.juegoPct} %`,
-    `FPS: medio ${f[f.length >> 1] ?? '-'}, peor ${f[0] ?? '-'}, mejor ${f.at(-1) ?? '-'}, cuadros que la PC no mostró ${sesion.saltados}`, `Mouse: ${c.fuente || '-'}, ${c.avisos ?? 0} avisos, cada ${c.mitad ?? '-'} ms, 95 % ${c.p95 ?? '-'} ms, peor ${c.peor ?? '-'} ms, a la reserva ${c.reserva ?? 0} veces`,
-    `Recorrido: directo ${c.directoX ?? 0}, ventana ${c.ventanaX ?? 0}`, `Mira: ${c.envios ?? 0} envios, ${c.bordes ?? 0} bordes, X ${c.sx ?? '-'}, Y ${c.sy ?? '-'}, en ${c.x ?? '-'},${c.y ?? '-'}, cursor ${ajustes.puntero}`,
-    medida.motor ? `Motor nativo a ${ajustes.envio} Hz: ${medida.motor.avisos} avisos cada ${medida.motor.mitad} ms (95 % ${medida.motor.p95} ms), del aviso al envio ${medida.motor.envio50} ms (99 % ${medida.motor.envio99} ms), ${medida.motor.toques} toques, ${medida.motor.bordes} bordes, recorrido ${medida.motor.cuentas}, atasco ${medida.motor.atasco} bytes` : `Sin motor nativo. Toques: ${medida.toques}, atasco maximo ${medida.atasco} bytes`, `Pausas del programa: 99 % ${p ? ms(p.percentile(99)) : '-'} ms, peor ${p ? ms(p.max) : '-'} ms`, `Temperatura: ${estado.bateria?.temp ?? '-'}, ping ${sesion.ping ?? '-'}`].join('\n');
+    `FPS: medio ${f[f.length >> 1] ?? '-'}, peor ${f[0] ?? '-'}, mejor ${f.at(-1) ?? '-'}, cuadros que la PC no mostró ${sesion.saltados}`,
+    medida.motor ? `Motor nativo a ${ajustes.envio} Hz, lectura ${medida.directo ? 'directa' : 'de fondo'}: ${medida.motor.avisos} avisos cada ${medida.motor.mitad} ms (95 % ${medida.motor.p95} ms), envíos cada ${medida.motor.ritmo50} ms (95 % ${medida.motor.ritmo95} ms), del aviso al envio ${medida.motor.envio50} ms (99 % ${medida.motor.envio99} ms), ${medida.motor.toques} toques, ${medida.motor.bordes} bordes, recorrido ${medida.motor.cuentas}, atasco ${medida.motor.atasco} bytes` : `Sin motor nativo. Mouse ${c.fuente || '-'}: ${c.avisos ?? 0} avisos cada ${c.mitad ?? '-'} ms (95 % ${c.p95 ?? '-'} ms). Toques: ${medida.toques}, atasco maximo ${medida.atasco} bytes`, `Pausas del programa: 99 % ${p ? ms(p.percentile(99)) : '-'} ms, peor ${p ? ms(p.max) : '-'} ms`, `Temperatura: ${estado.bateria?.temp ?? '-'}, ping ${sesion.ping ?? '-'}`].join('\n');
 }
 function avisarCapa() {
   if (!capa || capa.isDestroyed()) return;
@@ -537,6 +542,7 @@ async function girar(tam) {
 /** Deja todo como antes de la partida. */
 function soltar() {
   if (sesion.control) sesion.control.cerrar();
+  lector.atender(path.dirname(rutaMotor(app)), 0);
   const p = sesion.proceso;
   if (sesion.serial) ajustarPuntero(sesion.serial, 0);
   Object.assign(sesion, { activa: false, perfilPasado: '', proceso: null, control: null, ventana: null, fps: null, serial: '', celular: null });

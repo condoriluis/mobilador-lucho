@@ -14,5 +14,6 @@ const recursos = path.join(destino, 'motor.res');
 correr('windres', ['motor.rc', '-O', 'coff', '-o', recursos]);
 // Sin consola (-mwindows) y sin depender de ninguna DLL de MinGW (-static).
 correr('gcc', ['-O2', '-Wall', '-Wextra', '-s', '-static', '-mwindows', 'motor.c', 'nucleo.c', recursos, '-o', path.join(destino, 'motor.exe'), '-lws2_32', '-lwinmm']);
+correr('gcc', ['-O2', '-Wall', '-Wextra', '-s', '-static', '-shared', 'lector.c', '-o', path.join(destino, 'lector.dll')]);
 fs.rmSync(recursos);
-console.log('Motor listo: vendor/motor/motor.exe');
+console.log('Motor listo: vendor/motor/motor.exe y lector.dll');

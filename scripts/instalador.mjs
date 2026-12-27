@@ -26,7 +26,7 @@ rmSync(path.join(raiz, 'dist'), { recursive: true, force: true });
 correr(process.execPath, [path.join(raiz, 'node_modules', 'electron-builder', 'cli.js'), '--win', '--x64', '--dir']);
 
 // Primero se firma el programa, para que vaya firmado dentro del instalador; después, cada instalador.
-firmar([path.join(raiz, 'dist', 'win-unpacked', 'Mobilador-USB.exe'), path.join(raiz, 'dist', 'win-unpacked', 'resources', 'motor', 'motor.exe')]);
+firmar([path.join(raiz, 'dist', 'win-unpacked', 'Mobilador-USB.exe'), path.join(raiz, 'dist', 'win-unpacked', 'resources', 'motor', 'motor.exe'), path.join(raiz, 'dist', 'win-unpacked', 'resources', 'motor', 'lector.dll')]);
 
 /** makensis del sistema o, si no hay, el que electron-builder guarda en su caché. */
 function buscarNsis() {

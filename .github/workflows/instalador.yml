@@ -29,7 +29,7 @@ jobs:
       - run: npm test
       - run: npx electron test/windows/raton.cjs
       - run: npm run motor
-      - run: node test/windows/ritmo.cjs
+      - run: npx electron test/windows/lector.cjs
       - run: node test/windows/motor.cjs
   instalador:
     needs: windows

@@ -32,7 +32,7 @@ function rutaMotor(app) {
 function abrirMotor(ruta, puerto, alAvisar = () => {}) {
   return new Promise((ok) => {
     if (!ruta || !fs.existsSync(ruta)) return ok(null);
-    let vivo = true, resto = '', hecho = false;
+    let vivo = true, resto = '', hecho = false, buzon = 0;
     const p = spawn(ruta, [String(puerto)], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
     const decir = (...lineas) => { if (vivo) p.stdin.write(lineas.join('\n') + '\n'); };
     const fin = () => { if (!vivo) return; vivo = false; clearTimeout(reloj); if (hecho) alAvisar('cerrado'); else { hecho = true; ok(null); } };
@@ -41,7 +41,8 @@ function abrirMotor(ruta, puerto, alAvisar = () => {}) {
     p.stdout.on('data', (d) => {
       const l = (resto + d).split(/\r?\n/); resto = l.pop();
       for (const linea of l) {
-        if (linea === 'listo' && !hecho) { hecho = true; clearTimeout(reloj); ok({ decir, cerrar: () => { decir('salir'); vivo = false; setTimeout(() => p.kill(), 800); } }); }
+        if (linea === 'listo' && !hecho) { hecho = true; clearTimeout(reloj); ok({ decir, buzon, cerrar: () => { decir('salir'); vivo = false; setTimeout(() => p.kill(), 800); } }); }
+        else if (/^buzon \d+$/.test(linea)) buzon = linea.slice(6);
         else if (linea.startsWith('medidas ')) { try { alAvisar('medidas', JSON.parse(linea.slice(8))); } catch { /* línea cortada */ } }
         else alAvisar(linea);
       }

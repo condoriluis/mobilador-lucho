@@ -463,12 +463,13 @@ function activarMira() {
     if (intentosMira++ < 15) { setTimeout(aplicarMira, 60); return; }
     intentosMira = 0; quiereMira = false; miraPendiente = true; decir('Haz clic en el juego para activar la mira', 4000);
   };
-  // Se pide el movimiento crudo del mouse (sin la aceleración de Windows); si el sistema no lo da, el normal.
+  // Se pide el movimiento crudo del mouse (sin la aceleración de Windows); si el sistema no lo da, el normal. Con el motor no:
+  // Windows entrega el crudo a uno solo dentro del programa, y ese es el lector.
   let pedido;
-  try { pedido = document.body.requestPointerLock(sinCrudo ? undefined : { unadjustedMovement: true }); } catch { pedido = null; }
+  try { pedido = document.body.requestPointerLock(conMotor || sinCrudo ? undefined : { unadjustedMovement: true }); } catch { pedido = null; }
   if (!pedido || !pedido.catch) return;
   pedido.catch((e) => {
-    if (sinCrudo || !e || e.name !== 'NotSupportedError') return fallo();
+    if (conMotor || sinCrudo || !e || e.name !== 'NotSupportedError') return fallo();
     sinCrudo = true; // no se vuelve a pedir
     const otro = document.body.requestPointerLock();
     if (otro && otro.catch) otro.catch(fallo);

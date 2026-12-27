@@ -112,6 +112,8 @@ async function abrirControl(adb, serial, servidor, version, alFallar = () => {},
     cerrar, soltarTodo,
     /** Órdenes para el motor nativo, si está en marcha. */
     motor: motor && motor.decir,
+    /** La ventana del motor a la que el lector pasa lo que se pulsa (ver lector.js). */
+    buzon: motor ? motor.buzon : 0,
     /** x e y van de 0 a 1 sobre la pantalla del celular en su giro actual. */
     tocar(accion, id, x, y, ancho, alto) {
       if (motor) return motor.decir(`t ${accion} ${id} ${x} ${y}`);

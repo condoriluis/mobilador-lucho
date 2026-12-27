@@ -4,6 +4,7 @@
 //   motor <puerto>        el puerto local que `adb forward` lleva al servidor de scrcpy
 //
 // Recibe órdenes por la entrada, una por línea, y contesta por la salida:
+//   lector 0|1            1: el teclado y el mouse los manda el lector (lector.c) al buzón; 0: los lee el motor
 //   ventana H             solo atiende el teclado y el mouse mientras esa ventana esté delante (0: siempre)
 //   pantalla AN AL        tamaño del celular en su giro actual
 //   perfil PROP FPS HZ, después una línea «c …» por control y al final «fin»
@@ -13,7 +14,7 @@
 //   mira 0|1 · fps N · soltar · medidas · salir
 //   t ACCION ID X Y       un toque directo (el cursor), con X e Y de 0 a 1
 //   tecla NOMBRE 0|1 · pulso NOMBRE · mouse DX DY      lo mismo que haría el teclado o el mouse
-// Contesta: «listo», «cerrado», «absoluto» (el mouse no da movimiento relativo: escritorio remoto) y «medidas {…}».
+// Contesta: «buzon N» (la ventana a la que escribe el lector), «listo», «cerrado», «absoluto» (el mouse no da movimiento relativo: escritorio remoto) y «medidas {…}».
 //
 // Privacidad: las teclas solo se leen con el juego delante, y ninguna se guarda ni se escribe en ningún sitio.
 #ifdef _WIN32
@@ -23,6 +24,7 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <timeapi.h>
+#include "avisos.h"
 typedef SOCKET Enchufe;
 #define cerrarEnchufe closesocket
 #else
@@ -66,7 +68,7 @@ static void decir(const char *texto) { fputs(texto, stdout); fputc('\n', stdout)
 enum { MAX_DEDOS = 10, COLA = 1 << 16 };
 static struct { int id, x, y; } dedos[MAX_DEDOS]; static int nDedos;
 static unsigned char cola[COLA]; static int enCola; // lo que Windows aún no aceptó enviar
-static struct { double entro, tarde[2048]; int n, toques, avisos, repetidos, atasco; double cuentas, huecos[2048], antes; int nh; } M;
+static struct { double entro, tarde[2048]; int n, toques, avisos, repetidos, atasco; double cuentas, huecos[2048], antes; int nh; double saltos[2048], enviado; int ns, envios; } M;
 
 static int sinSitio(void) {
 #ifdef _WIN32
@@ -122,8 +124,8 @@ static double parte(const double *v, int n, double f) {
   int i = (int)(n * f); return o[i < n ? i : n - 1];
 }
 static void medidas(void) {
-  printf("medidas {\"avisos\":%d,\"mitad\":%.2f,\"p95\":%.2f,\"envio50\":%.3f,\"envio99\":%.3f,\"toques\":%d,\"envios\":%d,\"bordes\":%d,\"cuentas\":%.0f,\"atasco\":%d}\n",
-    M.avisos, parte(M.huecos, M.nh, .5), parte(M.huecos, M.nh, .95), parte(M.tarde, M.n, .5), parte(M.tarde, M.n, .99), M.toques, N.envios, N.bordes, M.cuentas, M.atasco);
+  printf("medidas {\"avisos\":%d,\"mitad\":%.2f,\"p95\":%.2f,\"ritmo50\":%.2f,\"ritmo95\":%.2f,\"envio50\":%.3f,\"envio99\":%.3f,\"toques\":%d,\"envios\":%d,\"bordes\":%d,\"cuentas\":%.0f,\"atasco\":%d}\n",
+    M.avisos, parte(M.huecos, M.nh, .5), parte(M.huecos, M.nh, .95), parte(M.saltos, M.ns, .5), parte(M.saltos, M.ns, .95), parte(M.tarde, M.n, .5), parte(M.tarde, M.n, .99), M.toques, N.envios, N.bordes, M.cuentas, M.atasco);
   fflush(stdout);
 }
 
@@ -134,16 +136,22 @@ static void tecla(const char *nombre, int abajo) {
   M.entro = ahora(); nu_tecla(&N, nombre, abajo, M.entro); M.entro = 0;
 }
 static void pulso(const char *nombre) { if (!cargando && !esReservada(nombre)) nu_pulso(&N, nombre, ahora()); }
+/** Cuánto pasa entre un envío de la cámara y el siguiente: es lo que se nota como giro parejo o a saltos. */
+static void anotarEnvio(void) {
+  if (N.envios == M.envios) return;
+  double h = N.ultimoEnvio - M.enviado; M.envios = N.envios; M.enviado = N.ultimoEnvio;
+  if (h < 100) M.saltos[M.ns++ % 2048] = h;
+}
 static void mover(double dx, double dy) {
   if (!N.apuntando || cargando) return;
   double t = ahora();
   M.avisos++; M.cuentas += fabs(dx) + fabs(dy);
   if (t - M.antes < 100) M.huecos[M.nh++ % 2048] = t - M.antes;
-  M.antes = t; M.entro = t; nu_mouse(&N, dx, dy, t); M.entro = 0;
+  M.antes = t; M.entro = t; nu_mouse(&N, dx, dy, t); M.entro = 0; anotarEnvio();
 }
 #ifdef _WIN32
 static void atender(int si);
-static HWND ventanaJuego;
+static HWND ventanaJuego; static int externo;
 #else
 static void atender(int si) { atendiendo = si; if (!si) { nu_apuntar(&N, 0, ahora()); soltarTodo(); } }
 #endif
@@ -184,6 +192,7 @@ static void orden(char *linea) {
   else if (!strcmp(o, "medidas")) medidas();
   else if (!strcmp(o, "salir")) seguir = 0;
 #ifdef _WIN32
+  else if (!strcmp(o, "lector")) externo = entero(&s);
   else if (!strcmp(o, "ventana")) { char *p = strtok_r(NULL, " ", &s); ventanaJuego = p ? (HWND)(uintptr_t)strtoull(p, NULL, 10) : NULL; }
 #endif
 }
@@ -236,10 +245,15 @@ static HWND buzon; static int avisadoAbsoluto;
 static DWORD hilo;
 enum { WM_LINEA = WM_APP + 1, WM_FIN, WM_RED };
 
+static int registrado; // `externo`: el lector manda lo que se pulsa y se mueve
 static void atender(int si) {
+  int propio = si && !externo;
+  if (propio != registrado) {
+    RAWINPUTDEVICE d[2] = { { 1, 6, propio ? RIDEV_INPUTSINK : RIDEV_REMOVE, propio ? buzon : NULL }, { 1, 2, propio ? RIDEV_INPUTSINK : RIDEV_REMOVE, propio ? buzon : NULL } };
+    if (!RegisterRawInputDevices(d, 2, sizeof d[0]) && propio) { decir("sinentrada"); return; }
+    registrado = propio;
+  }
   if (si == atendiendo) return;
-  RAWINPUTDEVICE d[2] = { { 1, 6, si ? RIDEV_INPUTSINK : RIDEV_REMOVE, si ? buzon : NULL }, { 1, 2, si ? RIDEV_INPUTSINK : RIDEV_REMOVE, si ? buzon : NULL } };
-  if (!RegisterRawInputDevices(d, 2, sizeof d[0]) && si) { decir("sinentrada"); return; }
   atendiendo = si;
   if (!si) { nu_apuntar(&N, 0, ahora()); soltarTodo(); }
 }
@@ -263,30 +277,47 @@ static void botonMouse(const char *nombre, int abajo) {
   if (!strcmp(nombre, "Mouse0") && !N.apuntando) return;
   tecla(nombre, abajo);
 }
+/** Con otro programa delante no se atiende nada, y lo que estuviera apoyado se levanta. */
+static int fuera(void) {
+  if (atendiendo && (!ventanaJuego || GetForegroundWindow() == ventanaJuego)) return 0;
+  if (nDedos) soltarTodo();
+  return 1;
+}
+static void teclado(USHORT codigo, USHORT banderas) {
+  if (banderas & RI_KEY_E1) return;
+  if ((banderas & RI_KEY_E0) && (codigo == 0x2a || codigo == 0x36)) return; // el Shift inventado que acompaña a las flechas
+  const char *t = nombreDe(codigo, banderas & RI_KEY_E0);
+  if (t) tecla(t, !(banderas & RI_KEY_BREAK));
+}
+static void absoluto(void) { if (!avisadoAbsoluto && N.apuntando) { avisadoAbsoluto = 1; decir("absoluto"); } }
+static void botones(USHORT b, SHORT rueda) {
+  int al = GetSystemMetrics(SM_SWAPBUTTON);
+  if (b & (RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_LEFT_BUTTON_UP)) botonMouse(al ? "Mouse2" : "Mouse0", b & RI_MOUSE_LEFT_BUTTON_DOWN);
+  if (b & (RI_MOUSE_RIGHT_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_UP)) botonMouse(al ? "Mouse0" : "Mouse2", b & RI_MOUSE_RIGHT_BUTTON_DOWN);
+  if (b & (RI_MOUSE_MIDDLE_BUTTON_DOWN | RI_MOUSE_MIDDLE_BUTTON_UP)) botonMouse("Mouse1", b & RI_MOUSE_MIDDLE_BUTTON_DOWN);
+  // Cada lateral trae su propio código: `usButtonData` aquí es solo para la rueda, y con los laterales viene vacío.
+  if (b & (RI_MOUSE_BUTTON_4_DOWN | RI_MOUSE_BUTTON_4_UP)) botonMouse("Mouse3", b & RI_MOUSE_BUTTON_4_DOWN);
+  if (b & (RI_MOUSE_BUTTON_5_DOWN | RI_MOUSE_BUTTON_5_UP)) botonMouse("Mouse4", b & RI_MOUSE_BUTTON_5_DOWN);
+  if (b & RI_MOUSE_WHEEL) pulso(rueda > 0 ? "WheelUp" : "WheelDown");
+}
+/** Lo que lee el propio motor, cuando el lector no está. */
 static void crudo(HRAWINPUT h) {
   static union { RAWINPUT r; BYTE b[256]; } e; UINT tam = sizeof e;
-  if (GetRawInputData(h, RID_INPUT, &e, &tam, sizeof(RAWINPUTHEADER)) == (UINT)-1) return;
-  if (ventanaJuego && GetForegroundWindow() != ventanaJuego) { if (nDedos) soltarTodo(); return; }
-  if (e.r.header.dwType == RIM_TYPEKEYBOARD) {
-    RAWKEYBOARD *k = &e.r.data.keyboard;
-    if (k->VKey == 0xff || (k->Flags & RI_KEY_E1)) return;
-    if ((k->Flags & RI_KEY_E0) && (k->MakeCode == 0x2a || k->MakeCode == 0x36)) return; // el Shift inventado que acompaña a las flechas
-    const char *t = nombreDe(k->MakeCode, k->Flags & RI_KEY_E0);
-    if (t) tecla(t, !(k->Flags & RI_KEY_BREAK));
-  } else if (e.r.header.dwType == RIM_TYPEMOUSE) {
-    RAWMOUSE *m = &e.r.data.mouse; USHORT b = m->usButtonFlags;
-    if (m->usFlags & MOUSE_MOVE_ABSOLUTE) { if (!avisadoAbsoluto && N.apuntando) { avisadoAbsoluto = 1; decir("absoluto"); } }
-    else if (m->lLastX || m->lLastY) mover(m->lLastX, m->lLastY);
-    if (!b) return;
-    int al = GetSystemMetrics(SM_SWAPBUTTON);
-    if (b & 3) botonMouse(al ? "Mouse2" : "Mouse0", b & 1);
-    if (b & 12) botonMouse(al ? "Mouse0" : "Mouse2", b & 4);
-    if (b & 0x30) botonMouse("Mouse1", b & 0x10);
-    // Cada lateral trae su propio código. `usButtonData` aquí es solo para la rueda: con los laterales viene vacío.
-    if (b & (RI_MOUSE_BUTTON_4_DOWN | RI_MOUSE_BUTTON_4_UP)) botonMouse("Mouse3", b & RI_MOUSE_BUTTON_4_DOWN);
-    if (b & (RI_MOUSE_BUTTON_5_DOWN | RI_MOUSE_BUTTON_5_UP)) botonMouse("Mouse4", b & RI_MOUSE_BUTTON_5_DOWN);
-    if (b & RI_MOUSE_WHEEL) pulso((SHORT)m->usButtonData > 0 ? "WheelUp" : "WheelDown");
+  if (GetRawInputData(h, RID_INPUT, &e, &tam, sizeof(RAWINPUTHEADER)) == (UINT)-1 || fuera()) return;
+  if (e.r.header.dwType == RIM_TYPEKEYBOARD) { RAWKEYBOARD *k = &e.r.data.keyboard; if (k->VKey != 0xff) teclado(k->MakeCode, k->Flags); }
+  else if (e.r.header.dwType == RIM_TYPEMOUSE) {
+    RAWMOUSE *m = &e.r.data.mouse;
+    if (m->usFlags & MOUSE_MOVE_ABSOLUTE) absoluto(); else if (m->lLastX || m->lLastY) mover(m->lLastX, m->lLastY);
+    if (m->usButtonFlags) botones(m->usButtonFlags, (SHORT)m->usButtonData);
   }
+}
+/** Lo que manda el lector desde el programa que está delante. */
+static void leido(const MSG *m) {
+  if (fuera()) return;
+  if (m->message == WM_MOVIDO) mover((LONG)m->wParam, (LONG)m->lParam);
+  else if (m->message == WM_BOTONES) botones((USHORT)m->wParam, (SHORT)m->lParam);
+  else if (m->message == WM_TECLADO) teclado((USHORT)m->wParam, (USHORT)m->lParam);
+  else absoluto();
 }
 static DWORD WINAPI leerOrdenes(void *nada) {
   (void)nada; char linea[4096];
@@ -305,10 +336,11 @@ int main(int n, char **v) {
   if (!reloj) reloj = CreateWaitableTimerW(NULL, FALSE, NULL);
   nu_iniciar(&N, salida, NULL);
   CloseHandle(CreateThread(NULL, 0, leerOrdenes, NULL, 0, NULL));
+  { char t[40]; snprintf(t, sizeof t, "buzon %llu", (unsigned long long)(uintptr_t)buzon); decir(t); }
   decir("listo");
   double mirado = 0; int roto = 0;
   while (seguir) {
-    double t = ahora(), falta = nu_avanzar(&N, t);
+    double t = ahora(), falta = nu_avanzar(&N, t); anotarEnvio();
     if (enCola) { vaciarCola(); falta = falta < 0 ? 2 : fmin(falta, 2); }
     if (t - mirado > 250) { mirado = t; if (cortado()) { roto = 1; break; } }
     falta = falta < 0 ? 250 : fmin(falta, 250);
@@ -318,7 +350,8 @@ int main(int n, char **v) {
       MsgWaitForMultipleObjectsEx(1, &reloj, 300, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
     }
     while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) {
-      if (m.message == WM_INPUT) { crudo((HRAWINPUT)m.lParam); DispatchMessageW(&m); }
+      if (m.hwnd == buzon && m.message >= WM_MOVIDO && m.message <= WM_ABSOLUTO) leido(&m);
+      else if (m.message == WM_INPUT) { crudo((HRAWINPUT)m.lParam); DispatchMessageW(&m); }
       else if (!m.hwnd && m.message == WM_LINEA) { orden((char *)m.lParam); free((char *)m.lParam); }
       else if (!m.hwnd && m.message == WM_FIN) { seguir = 0; break; }
       else DispatchMessageW(&m);
@@ -336,7 +369,7 @@ int main(int n, char **v) {
   decir("listo");
   static char b[1 << 16]; int lleno = 0;
   while (seguir) {
-    double falta = nu_avanzar(&N, ahora());
+    double falta = nu_avanzar(&N, ahora()); anotarEnvio();
     if (enCola) { vaciarCola(); falta = 2; }
     struct pollfd p[2] = { { 0, POLLIN, 0 }, { enchufe, POLLIN, 0 } };
     poll(p, 2, falta < 0 ? 250 : (int)ceil(falta));
