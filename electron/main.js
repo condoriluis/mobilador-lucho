@@ -8,6 +8,7 @@ const { sanear, ponerAlDia, MODOS, modoActual, CENTRADA } = require('./ajustes')
 const { crearAdb, ipValida, SERIAL } = require('./adb');
 const { argumentos, leerFps, fpsBajos, explicarFps, explicar, encajar, lineaCmd } = require('./scrcpy');
 const { abrirControl } = require('./control');
+const { lineasDePerfil, rutaMotor } = require('./motor');
 const nativa = require('./ventana-nativa');
 const paquete = require('../package.json');
 
@@ -24,7 +25,7 @@ let capa = null; // ventana transparente que recoge teclado y mouse sobre el jue
 let ajustes = sanear({});
 let archivoAjustes = '';
 const fichas = new Map(); // datos de cada celular, por número de serie
-const sesion = { numero: 0, modo: 'app', mando: false, activa: false, proceso: null, control: null, ventana: null, celular: null, fps: null, serial: '', pedida: false, enfriada: false, muestras: [], fpsMirado: false, saltados: 0, textura: false, tamano: null, caja: null };
+const sesion = { numero: 0, modo: 'app', mando: false, activa: false, perfilPasado: '', proceso: null, control: null, ventana: null, celular: null, fps: null, serial: '', pedida: false, enfriada: false, muestras: [], fpsMirado: false, saltados: 0, textura: false, tamano: null, caja: null };
 const estado = { dispositivos: [], bateria: null, apps: [], aviso: '', adb: true, listo: fs.existsSync(binario('scrcpy')) };
 
 // ---------- ajustes ----------
@@ -268,6 +269,7 @@ function cerrarVideo() {
  */
 let raton = null;
 function ratonDirecto(si) {
+  if (sesion.control?.motor) return alMotorDecir(`mira ${si ? 1 : 0}`);
   if (process.platform !== 'win32' || (!si && !raton)) return;
   if (!raton) {
     try { raton = utilityProcess.fork(path.join(__dirname, 'raton.js'), [], { serviceName: 'Mobilador USB (raton)' }); } catch { return; }
@@ -278,28 +280,50 @@ function ratonDirecto(si) {
   raton.postMessage({ activo: si });
 }
 
+/**
+ * Con el motor nativo, las teclas y la cámara van de Windows al celular sin pasar por la interfaz: la capa solo dibuja y
+ * dice cuándo se apunta. Sin él, todo sigue por la capa.
+ */
+const alMotorDecir = (...lineas) => { if (sesion.control && sesion.control.motor) sesion.control.motor(...lineas); };
+function pasarPerfil() {
+  if (!sesion.control || !sesion.control.motor || !sesion.tamano) return;
+  const lineas = lineasDePerfil({ perfil: ajustes.perfiles[ajustes.perfil], tamano: sesion.tamano, giro: ajustes.giro, envio: ajustes.envio, atajos: ['F11', ajustes.atajoTeclas, ajustes.atajoEditar, ajustes.atajoVolver, ajustes.atajoTerminar] });
+  if (lineas.join() === sesion.perfilPasado) return; // la opacidad, por ejemplo, no le importa: no se levanta ningún dedo
+  sesion.perfilPasado = lineas.join(); alMotorDecir(...lineas);
+}
+/** El motor escucha solo con el juego delante y sin editar. */
+function motorAtento() { alMotorDecir(`juego ${capa && !capa.isDestroyed() && capa.isFocused() && !enPausa && !editorAbierto ? 1 : 0}`); }
+function alMotor(que, dato) {
+  if (que === 'medidas') medida.motor = dato;
+  // Escritorio remoto o tableta: el mouse no da movimiento relativo, así que se usa el que ve la ventana.
+  else if (que === 'absoluto' && capa && !capa.isDestroyed()) capa.webContents.send('juego', { porVentana: true });
+}
+
 /** FPS, ping, temperatura y batería para la capa del juego. Los FPS también le sirven para acompasar los toques. */
 function avisarDatos() {
   if (!capa || capa.isDestroyed() || enPausa) return;
   const b = estado.bateria;
+  alMotorDecir(...(sesion.fps ? [`fps ${sesion.fps}`] : []), 'medidas');
   capa.webContents.send('juego', { datos: { ver: ajustes.verDatos, fps: sesion.fps, ping: sesion.ping ?? null, temp: b?.temp ?? null, bateria: b?.nivel ?? null } });
 }
 /** Medidas de la partida: para saber qué falla con números, y no a ojo. Se copian desde Jugar. */
 const { monitorEventLoopDelay } = require('node:perf_hooks');
 const medida = { capa: null, atasco: 0, toques: 0, fps: [], pausas: null };
-function medirDesdeCero() { Object.assign(medida, { capa: null, atasco: 0, toques: 0, fps: [] }); medida.pausas?.disable(); medida.pausas = monitorEventLoopDelay({ resolution: 5 }); medida.pausas.enable(); }
+function medirDesdeCero() { Object.assign(medida, { capa: null, motor: null, atasco: 0, toques: 0, fps: [] }); medida.pausas?.disable(); medida.pausas = monitorEventLoopDelay({ resolution: 5 }); medida.pausas.enable(); }
 function informe() {
   const c = medida.capa || {}, f = [...medida.fps].sort((a, b) => a - b), p = medida.pausas, ms = (n) => (n / 1e6).toFixed(0), d = elegido();
   return ['Mobilador USB ' + paquete.version, `Celular: ${d ? `${d.nombre}, Android ${d.android}, ${d.wifi ? 'Wi-Fi' : 'USB'}` : '-'}`, `Modo: ${ajustes.control}, giro ${ajustes.giro}, ${ajustes.tam} px, ${ajustes.fps} FPS, ${ajustes.codec}, ${ajustes.bitrate} Mbps, ventana ${ajustes.ventana} ${ajustes.juegoPct} %`,
     `FPS: medio ${f[f.length >> 1] ?? '-'}, peor ${f[0] ?? '-'}, mejor ${f.at(-1) ?? '-'}`, `Mouse: ${c.fuente || '-'}, ${c.avisos ?? 0} avisos, cada ${c.mitad ?? '-'} ms, 95 % ${c.p95 ?? '-'} ms, peor ${c.peor ?? '-'} ms, a la reserva ${c.reserva ?? 0} veces`,
     `Recorrido: directo ${c.directoX ?? 0}, ventana ${c.ventanaX ?? 0}`, `Mira: ${c.envios ?? 0} envios, ${c.bordes ?? 0} bordes, X ${c.sx ?? '-'}, Y ${c.sy ?? '-'}, en ${c.x ?? '-'},${c.y ?? '-'}, cursor ${ajustes.puntero}`,
-    `Toques: ${medida.toques}, atasco maximo ${medida.atasco} bytes`, `Pausas del programa: 99 % ${p ? ms(p.percentile(99)) : '-'} ms, peor ${p ? ms(p.max) : '-'} ms`, `Temperatura: ${estado.bateria?.temp ?? '-'}, ping ${sesion.ping ?? '-'}`].join('\n');
+    medida.motor ? `Motor nativo a ${ajustes.envio} Hz: ${medida.motor.avisos} avisos cada ${medida.motor.mitad} ms (95 % ${medida.motor.p95} ms), del aviso al envio ${medida.motor.envio50} ms (99 % ${medida.motor.envio99} ms), ${medida.motor.toques} toques, ${medida.motor.bordes} bordes, recorrido ${medida.motor.cuentas}, atasco ${medida.motor.atasco} bytes` : `Sin motor nativo. Toques: ${medida.toques}, atasco maximo ${medida.atasco} bytes`, `Pausas del programa: 99 % ${p ? ms(p.percentile(99)) : '-'} ms, peor ${p ? ms(p.max) : '-'} ms`, `Temperatura: ${estado.bateria?.temp ?? '-'}, ping ${sesion.ping ?? '-'}`].join('\n');
 }
 function avisarCapa() {
   if (!capa || capa.isDestroyed()) return;
-  capa.webContents.send('juego', { tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], indice: ajustes.perfil, color: ajustes.color, giro: ajustes.giro, perfiles: ajustes.perfiles.map((p) => p.nombre), verTeclas: ajustes.verTeclas,
+  pasarPerfil();
+  capa.webContents.send('juego', { motor: !!sesion.control?.motor, tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], indice: ajustes.perfil, color: ajustes.color, giro: ajustes.giro, perfiles: ajustes.perfiles.map((p) => p.nombre), verTeclas: ajustes.verTeclas,
     marco: sesion.caja && !sesion.caja.completa ? MARCO : 0, panel: panelPuesto, opacidad: ajustes.opacidad,
     atajos: { teclas: ajustes.atajoTeclas, editar: ajustes.atajoEditar, volver: ajustes.atajoVolver, terminar: ajustes.atajoTerminar } });
+  motorAtento();
 }
 /** El atajo de «Volver al juego» funciona aunque el teclado esté en otra ventana. Solo existe durante la partida. */
 let atajoPuesto = '';
@@ -329,6 +353,7 @@ function pausa(si) {
   enPausa = si;
   if (si) { escDelJuego(false); ratonDirecto(false); }
   if (si && sesion.control) sesion.control.soltarTodo();
+  motorAtento();
   capa.webContents.send('juego', { pausa: si });
   capa.setAlwaysOnTop(!si, 'screen-saver');
   if (si) { if (sesion.caja?.completa) nativa.bajar(sesion.ventana); capa.hide(); esperarRegreso(); }
@@ -363,6 +388,9 @@ function abrirCapa() {
   esta.webContents.once('did-finish-load', () => { avisarCapa(); if (!esta.isFocused()) volverAlJuego(); });
   esta.on('blur', () => pausa(true));
   esta.on('focus', () => pausa(false));
+  // El motor mira qué ventana está delante: así deja de escuchar en el acto al pasar a otro programa.
+  const asa = esta.getNativeWindowHandle(); alMotorDecir(`ventana ${process.platform === 'win32' ? (asa.length === 8 ? asa.readBigUInt64LE() : asa.readUInt32LE()) : 0}`);
+  esta.on('focus', motorAtento); esta.on('blur', motorAtento);
   esta.on('closed', () => { escDelJuego(false); ratonDirecto(false); if (capa === esta) { capa = null; if (sesion.activa) terminar(); } });
   // Al soltar la ventana tras arrastrarla por su barra, el video se abre de nuevo en el sitio nuevo.
   let reloj = null;
@@ -423,7 +451,7 @@ async function jugar(silencio = false) {
         if (motivo === 'permiso') return decir(PERMISO_TOQUES);
         // Sin canal de toques no se puede jugar con mapeo propio: se termina y se explica.
         if (sesion.activa) terminar().then(() => decir('Se perdió la conexión que envía los toques al celular. Revisa el cable y vuelve a pulsar Jugar.'));
-      });
+      }, { motor: rutaMotor(app), alMotor });
     }
     Object.assign(sesion, { activa: true, fps: null, ping: null, imagen: null, serial: d.serial, muestras: [], fpsMirado: false, saltados: 0, textura: false });
     medirDesdeCero();
@@ -511,7 +539,7 @@ function soltar() {
   if (sesion.control) sesion.control.cerrar();
   const p = sesion.proceso;
   if (sesion.serial) ajustarPuntero(sesion.serial, 0);
-  Object.assign(sesion, { activa: false, proceso: null, control: null, ventana: null, fps: null, serial: '', celular: null });
+  Object.assign(sesion, { activa: false, perfilPasado: '', proceso: null, control: null, ventana: null, fps: null, serial: '', celular: null });
   if (p) matar(p);
   ponerAtajo('');
   if (capa && !capa.isDestroyed()) capa.destroy();
@@ -631,13 +659,15 @@ const ORDENES = {
   terminar: async () => { await terminar(); return foto(); },
   volver: () => { volverAlJuego(); },
   // La capa abre o cierra su editor: se le hace sitio al panel.
-  editor: (dato) => { if (editorAbierto === (dato === true)) return; editorAbierto = dato === true; recolocar(); },
+  editor: (dato) => { if (editorAbierto === (dato === true)) return; editorAbierto = dato === true; motorAtento(); recolocar(); },
+  // Solo cuando el mouse no da movimiento relativo (ver alMotor).
+  movimiento: (dato) => { if (Array.isArray(dato) && dato.length === 2 && dato.every((n) => Number.isFinite(n) && Math.abs(n) < 10000)) alMotorDecir(`mouse ${dato.join(' ')}`); },
   // Vale como un gesto del usuario, porque lo es: acaba de pulsar la tecla maestra con el juego delante.
   gesto: () => { if (capa && !capa.isDestroyed() && capa.isFocused() && !enPausa) return capa.webContents.executeJavaScript("window.dispatchEvent(new Event('gesto')); true", true); },
   medidas: (dato) => { if (dato && typeof dato === 'object' && JSON.stringify(dato).length < 2000) medida.capa = dato; },
   diagnostico: () => { clipboard.writeText(informe()); return 'Diagnóstico copiado. Pégalo en el chat.'; },
   // Cambiar jugando la forma de girar: es la única manera de saber cuál lleva mejor ese juego.
-  giro: () => { const v = ['pausa', 'dedos', 'seguido']; ajustes = sanear({ giro: v[(v.indexOf(ajustes.giro) + 1) % 3] }, ajustes); guardarAjustes(); avisar(); return ajustes.giro; },
+  giro: () => { const v = ['pausa', 'dedos', 'seguido']; ajustes = sanear({ giro: v[(v.indexOf(ajustes.giro) + 1) % 3] }, ajustes); guardarAjustes(); pasarPerfil(); avisar(); return ajustes.giro; },
   ratonDirecto: (dato) => { ratonDirecto(dato === true && !!capa && !capa.isDestroyed() && capa.isFocused() && !enPausa); },
   escGlobal: (dato) => { escDelJuego(dato === true && !!capa && !capa.isDestroyed() && capa.isFocused() && !enPausa); },
   tecla: async (dato) => { const d = elegido(); if (d && TECLAS[dato]) await adb.tecla(d.serial, TECLAS[dato]); },
@@ -718,7 +748,7 @@ else {
     cargarAjustes();
     ipcMain.handle('orden', async (evento, orden, dato) => {
       const desdeCapa = esDe(evento, capa);
-      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego', 'editor', 'perfilVivo', 'gesto', 'medidas', 'giro', 'ratonDirecto', 'escGlobal'].includes(orden))) return { error: 'No permitido.' };
+      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego', 'editor', 'perfilVivo', 'gesto', 'medidas', 'giro', 'ratonDirecto', 'escGlobal', 'movimiento'].includes(orden))) return { error: 'No permitido.' };
       if (!Object.hasOwn(ORDENES, orden)) return { error: 'Orden desconocida.' };
       try { return { dato: await ORDENES[orden](dato) }; } catch (e) { return { error: e.message || 'Algo falló.' }; }
     });

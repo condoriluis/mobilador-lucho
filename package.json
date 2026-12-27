@@ -13,6 +13,7 @@
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "scrcpy": "node scripts/descargar-scrcpy.mjs",
+    "motor": "node scripts/compilar-motor.mjs",
     "instalador": "node scripts/instalador.mjs"
   },
   "devDependencies": {
@@ -36,6 +37,10 @@
       {
         "from": "vendor/scrcpy",
         "to": "scrcpy"
+      },
+      {
+        "from": "vendor/motor",
+        "to": "motor"
       },
       {
         "from": "AVISOS.md",

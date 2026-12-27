@@ -19,7 +19,9 @@ let porTecla = new Map(), botones = [], palancas = [], mira = null, apuntando = 
 let editando = false, borrador = null, original = null, indiceBorrador = 0;
 const pulsadas = new Set(); // en el orden en que se pulsaron
 
-const tocar = (accion, id, x, y) => window.api.toque(accion, id, x / 100, y / 100);
+// Con el motor nativo (carpeta motor/) las teclas y la cámara no pasan por aquí: esta capa solo dibuja, y manda el cursor.
+let conMotor = false, porVentana = false;
+const tocar = (accion, id, x, y) => { if (!conMotor || id === DEDO_CURSOR) window.api.toque(accion, id, x / 100, y / 100); };
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 function decir(texto, ms = 4500) { guia.textContent = texto; clearTimeout(relojGuia); if (ms) relojGuia = setTimeout(() => { guia.textContent = ''; }, ms); }
 
@@ -43,7 +45,7 @@ function soltarTodo() {
 
 /** Prepara el juego con un perfil: crea las fichas y los botones que escuchan cada tecla. */
 function montar(dato) {
-  ultimo = dato;
+  ultimo = dato; conMotor = !!dato.motor;
   document.documentElement.dataset.color = dato.color || 'cian';
   giro = dato.giro || giro;
   tamano = dato.tamano; atajos = dato.atajos || atajos;
@@ -577,6 +579,7 @@ function alRatonDirecto(m) {
   moverMira(m.dx, m.dy);
 }
 function movimientoDeVentana(e) {
+  if (conMotor) { if (porVentana && (e.movementX || e.movementY)) window.api.pedir('movimiento', [e.movementX, e.movementY]); return; }
   medir.ventanaX += Math.abs(e.movementX);
   if (!directo) { if (e.movementX || e.movementY) anotarAviso(0); return moverMira(e.movementX, e.movementY); }
   if (!e.movementX && !e.movementY) return;
@@ -603,7 +606,7 @@ document.addEventListener('pointerlockchange', () => {
     // Si se activó con el clic izquierdo aún pulsado, ese dedo se levanta: ya no es un toque directo.
     if (cursorAbajo) { cursorAbajo = false; document.body.classList.remove('tocando'); tocar(ARRIBA, DEDO_CURSOR, 50, 50); }
     escGlobal(porTecla.has('Escape')); window.api.pedir('ratonDirecto', true);
-    if (perfil) decir(`${nombreTecla(perfil.cursor)} muestra el cursor`, 2500); pendX = 0; pendY = 0; ultimoEnvio = performance.now(); if (!relojCuadro) relojCuadro = requestAnimationFrame(cuadroMira); return;
+    if (perfil) decir(`${nombreTecla(perfil.cursor)} muestra el cursor`, 2500); pendX = 0; pendY = 0; ultimoEnvio = performance.now(); if (!relojCuadro && !conMotor) relojCuadro = requestAnimationFrame(cuadroMira); return;
   }
   escGlobal(false); directo = false; window.api.pedir('ratonDirecto', false);
   soltarMira();
@@ -613,6 +616,7 @@ document.addEventListener('pointerlockchange', () => {
 window.addEventListener('blur', soltarTodo);
 window.addEventListener('resize', encajar);
 window.api.alJuego((dato) => {
+  if (dato.porVentana) { porVentana = true; return; }
   if (dato.raton) return alRatonDirecto(dato.raton);
   if (dato.datos) return pintarDatos(dato.datos);
   if (dato.tecla) { if (apuntando && !enPausa) pulso(dato.tecla); return; }

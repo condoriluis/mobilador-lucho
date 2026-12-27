@@ -28,6 +28,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npx electron test/windows/raton.cjs
+      - run: npm run motor
+      - run: node test/windows/motor.cjs
   instalador:
     needs: windows
     runs-on: ubuntu-latest
@@ -39,7 +41,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Instalar NSIS y herramientas
-        run: sudo apt-get update && sudo apt-get install -y nsis osslsigncode p7zip-full
+        run: sudo apt-get update && sudo apt-get install -y nsis osslsigncode p7zip-full gcc-mingw-w64-x86-64
       - run: npm ci
       - run: npm test
       # La app de Android: el servicio de teclas (C, con el NDK) y la app (Gradle). Va antes que el instalador de

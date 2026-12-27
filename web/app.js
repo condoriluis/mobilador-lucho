@@ -161,9 +161,10 @@ const pantalla = () => grupo('Ventana del juego', A().control === 'propio' ? [
   fSw('verDatos', 'Mostrar FPS y ping', ''), fSw('verTeclas', 'Mostrar las teclas', ''),
   fRango('opacidad', 'Opacidad de las teclas', '', 10, 100, 5, ' %'),
   elige('giro', 'Giro de la cámara (F3)', [['pausa', '1, con pausa'], ['dedos', '2, dos dedos'], ['seguido', '3, seguido']]),
+  elige('envio', 'Envío de la cámara', [['125', '125 Hz, recomendado'], ['250', '250 Hz'], ['500', '500 Hz'], ['1000', '1000 Hz']]),
 ] : [elige('ventana', 'Tamaño', VENTANAS), elige('ajuste', 'Ajuste', [['letterbox', 'Proporcional'], ['stretched', 'Estirar']]), fSw('encima', 'Siempre encima', '')]);
 const movil = () => grupo('Celular', [
-  fSw('pantallaOff', 'Apagar la pantalla', 'Calienta menos.'), fSw('despierto', 'Evitar que se duerma', ''),
+  fSw('pantallaOff', 'Apagar la pantalla', 'Calienta menos, pero la cámara puede ir menos fluida.'), fSw('despierto', 'Evitar que se duerma', ''),
   fRango('aviso', 'Avisar por temperatura', '', 38, 48, 1, ' °C'), fSw('auto', 'Bajar la resolución si se calienta', '')]);
 const audio = () => grupo('Sonido', [fSw('audio', 'Sonido en la PC', 'Android 11 o superior.'),
   ...(A().audio ? [fSw('duplicar', 'También en el celular', 'Android 13 o superior.'),
