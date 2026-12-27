@@ -30,8 +30,6 @@ const ESQUEMA = {
   envio: { t: 'lista', v: ['125', '250', '500', '1000'], def: '125' },
   color: { t: 'lista', v: ['cian', 'violeta', 'rojo', 'verde'], def: 'cian' },
   verTeclas: { t: 'bool', def: true },
-  // Cómo sigue la mira al llegar al borde de la pantalla. Cada juego lo lleva mejor de una forma (ver web/juego.js).
-  giro: { t: 'lista', v: ['pausa', 'dedos', 'seguido', 'continuo'], def: 'pausa' },
   // FPS, ping, temperatura y batería a la vista durante la partida.
   verDatos: { t: 'bool', def: true },
   perfil: { t: 'entero', min: 0, max: 499, def: 0 },
@@ -70,8 +68,8 @@ function ponerAlDia(crudo) {
   if (!crudo || typeof crudo !== 'object' || crudo.calidad >= 3) return crudo;
   const cual = (modos) => Object.keys(modos).find((k) => modos[k].every((v, i) => crudo[['tam', 'fps', 'codec', 'bitrate'][i]] === v));
   const m = crudo.calidad ? cual(MODOS_2) : cual(MODOS_VIEJOS);
-  // La pantalla del celular queda encendida y el giro vuelve al normal (el de QtScrcpy), una sola vez; el tope de 120 FPS pasa a no tener tope, como scrcpy de fábrica.
-  return { ...crudo, ...(m ? MODOS[m] : crudo.fps === '120' ? { fps: '0' } : {}), giro: 'pausa', pantallaOff: false };
+  // La pantalla del celular queda encendida, una sola vez, y el tope de 120 FPS pasa a no tener tope, como scrcpy de fábrica.
+  return { ...crudo, ...(m ? MODOS[m] : crudo.fps === '120' ? { fps: '0' } : {}), pantallaOff: false };
 }
 
 // Código de tecla como lo da el navegador (KeyW, Space, ShiftLeft) o un botón del mouse (Mouse0..Mouse4).

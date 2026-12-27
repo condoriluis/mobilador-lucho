@@ -6,7 +6,7 @@
 // Recibe órdenes por la entrada, una por línea, y contesta por la salida:
 //   ventana H             solo atiende el teclado y el mouse mientras esa ventana esté delante (0: siempre)
 //   pantalla AN AL        tamaño del celular en su giro actual
-//   perfil PROP FPS GIRO HZ, después una línea «c …» por control y al final «fin»
+//   perfil PROP FPS HZ, después una línea «c …» por control y al final «fin»
 //   c TIPO ID X Y RADIO SX SY VECES PAUSA INVERTIR ARRASTRE REPETIR SECUENCIA TECLA ARRIBA ABAJO IZQ DER ACERCAR ALEJAR [X Y]…
 //   reservadas T1 T2 …    teclas que son atajos de la app: nunca llegan al juego
 //   juego 0|1             empieza o deja de atender el teclado y el mouse
@@ -167,7 +167,7 @@ static void orden(char *linea) {
   else if (!strcmp(o, "perfil")) {
     if (!cargando) apuntaba = N.apuntando; // cambiar un ajuste no saca de la mira
     soltarTodo(); nu_vaciar(&N); cargando = 1;
-    N.proporcion = fmax(.1, numero(&s, 16.0 / 9)); { double f = numero(&s, 0); if (f > 0) N.fps = f; } N.giro = entero(&s); N.intervalo = 1000 / fmin(1000, fmax(60, numero(&s, 250)));
+    N.proporcion = fmax(.1, numero(&s, 16.0 / 9)); { double f = numero(&s, 0); if (f > 0) N.fps = f; } N.intervalo = 1000 / fmin(1000, fmax(60, numero(&s, 250)));
   } else if (!strcmp(o, "c")) {
     int tipo = entero(&s), id = entero(&s); Control *c = tipo >= 0 && tipo <= T_MIRA ? nu_nuevo(&N, tipo, id) : NULL;
     if (!c) return;
@@ -282,7 +282,9 @@ static void crudo(HRAWINPUT h) {
     if (b & 3) botonMouse(al ? "Mouse2" : "Mouse0", b & 1);
     if (b & 12) botonMouse(al ? "Mouse0" : "Mouse2", b & 4);
     if (b & 0x30) botonMouse("Mouse1", b & 0x10);
-    if (b & 0xc0) { if (m->usButtonData & 1) botonMouse("Mouse3", b & 0x40); if (m->usButtonData & 2) botonMouse("Mouse4", b & 0x40); }
+    // Cada lateral trae su propio código. `usButtonData` aquí es solo para la rueda: con los laterales viene vacío.
+    if (b & (RI_MOUSE_BUTTON_4_DOWN | RI_MOUSE_BUTTON_4_UP)) botonMouse("Mouse3", b & RI_MOUSE_BUTTON_4_DOWN);
+    if (b & (RI_MOUSE_BUTTON_5_DOWN | RI_MOUSE_BUTTON_5_UP)) botonMouse("Mouse4", b & RI_MOUSE_BUTTON_5_DOWN);
     if (b & RI_MOUSE_WHEEL) pulso((SHORT)m->usButtonData > 0 ? "WheelUp" : "WheelDown");
   }
 }

@@ -185,9 +185,9 @@ test('controles nuevos: se guardan completos y con límites', () => {
 test('quien usaba un modo de antes pasa al mismo, ya nítido; lo hecho a mano no se toca', () => {
   const { sanear, ponerAlDia, modoActual, MODOS } = require('../electron/ajustes');
   assert.equal(modoActual(sanear(ponerAlDia({ tam: '1280', fps: '60', codec: 'h264', bitrate: 8 }))), 'medio'); assert.equal(modoActual(sanear(ponerAlDia({ tam: '1024', fps: '90', codec: 'h264', bitrate: 8, aespera: 30 }))), 'rapido');
-  const mia = { tam: '1024', fps: '60', codec: 'h265', bitrate: 6 }; assert.deepEqual(ponerAlDia(mia), { ...mia, giro: 'pausa', pantallaOff: false });
-  assert.deepEqual(ponerAlDia({ calidad: 2, tam: '1920', fps: '120', codec: 'h264', bitrate: 12, giro: 'seguido' }), { calidad: 2, tam: '1920', fps: '0', codec: 'h264', bitrate: 12, giro: 'pausa', pantallaOff: false });
-  const nueva = sanear({ fps: '120', giro: 'seguido' }); assert.equal(ponerAlDia(nueva), nueva, 'lo que elija después se respeta');
+  const mia = { tam: '1024', fps: '60', codec: 'h265', bitrate: 6 }; assert.deepEqual(ponerAlDia(mia), { ...mia, pantallaOff: false });
+  assert.deepEqual(ponerAlDia({ calidad: 2, tam: '1920', fps: '120', codec: 'h264', bitrate: 12 }), { calidad: 2, tam: '1920', fps: '0', codec: 'h264', bitrate: 12, pantallaOff: false });
+  const nueva = sanear({ fps: '120' }); assert.equal(ponerAlDia(nueva), nueva, 'lo que elija después se respeta');
   const guardado = sanear({ ...MODOS.frio, tam: '1024', bitrate: 4 }); assert.equal(sanear(ponerAlDia(guardado)).tam, '1024', 'una vez al día, no se vuelve a cambiar');
   assert.equal(modoActual(sanear({})), 'medio'); for (const m of ['medio', 'rapido']) assert.ok(Number(MODOS[m].tam) >= 1600);
 });

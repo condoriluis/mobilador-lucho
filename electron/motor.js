@@ -6,16 +6,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const TIPOS = ['toque', 'libre', 'repetido', 'macro', 'palanca', 'deslizar', 'zoom', 'mira'];
-const GIROS = ['pausa', 'dedos', 'seguido', 'continuo'];
 const DEDOS_POR_BOTON = 40; // igual que en web/juego.js
 
-/** Las órdenes que describen un perfil. `d` trae perfil, tamano, giro, envio y las teclas que son atajos. */
+/** Las órdenes que describen un perfil. `d` trae perfil, tamano, envio y las teclas que son atajos. */
 function lineasDePerfil(d) {
   const { ancho, alto } = d.tamano, n = (v) => Number(v ?? 0) || 0, t = (v) => (/^[A-Za-z0-9]{1,24}$/.test(v || '') ? v : '-');
   // Con el celular en vertical no hay juego que controlar.
   const teclas = alto > ancho ? [] : d.perfil.teclas, mira = teclas.some((k) => k.tipo === 'mira');
   const l = [`pantalla ${ancho} ${alto}`, `reservadas ${[...d.atajos, ...(mira ? [d.perfil.cursor] : [])].map(t).filter((x) => x !== '-').join(' ')}`,
-    `perfil ${ancho / alto} 0 ${Math.max(0, GIROS.indexOf(d.giro))} ${n(d.envio) || 125}`];
+    `perfil ${ancho / alto} 0 ${n(d.envio) || 125}`];
   teclas.forEach((k, i) => l.push(['c', TIPOS.indexOf(k.tipo), (i + 1) * DEDOS_POR_BOTON, n(k.x), n(k.y), n(k.radio), n(k.sx), n(k.sy), n(k.veces) || 8, n(k.pausa) || 80,
     +!!k.invertir, +!!k.arrastre, +!!k.repetir, +(k.modo === 'secuencia'), ...['tecla', 'arriba', 'abajo', 'izquierda', 'derecha', 'acercar', 'alejar'].map((c) => t(k[c])),
     ...(k.puntos || []).flatMap((p) => [n(p.x), n(p.y)])].join(' ')));

@@ -14,7 +14,7 @@ static void salida(void *d, int a, int id, double x, double y) {
   (void)d;
   if ((a == APOYAR) == D[id].abajo) { printf("FALLA orden de los dedos: %d en %d\n", a, id); mal++; }
   if (a == MOVER && id / 40 == 1) { girado[0] += x - D[id].x; girado[1] += y - D[id].y; }
-  if ((N.giro != GIRO_CONTINUO || id / 40 != 1) && (x < 0 || x > 100 || y < 0 || y > 100)) { printf("FALLA fuera de la pantalla\n"); mal++; }
+  if (x < 0 || x > 100 || y < 0 || y > 100) { printf("FALLA fuera de la pantalla\n"); mal++; }
   D[id].abajo = a != LEVANTAR; D[id].x = x; D[id].y = y;
   if (nT < 100000) T[nT++] = (Toque){ a, id, x, y, reloj };
 }
@@ -24,19 +24,19 @@ static void hasta(double t) { // avanza como el programa: de aviso en aviso
   nu_avanzar(&N, reloj);
 }
 static Control *nuevo(int tipo, double x, double y, const char *tecla) { Control *c = nu_nuevo(&N, tipo, (N.nc + 1) * 40); c->x = c->punto[0][0] = x; c->y = c->punto[0][1] = y; c->tecla = nu_indice(&N, tecla); return c; }
-static void preparar(int giro) {
+static void preparar(void) {
   reloj = 1000; nT = 0; memset(D, 0, sizeof D); girado[0] = girado[1] = 0;
-  nu_iniciar(&N, salida, NULL); N.giro = giro;
+  nu_iniciar(&N, salida, NULL);
   nuevo(T_MIRA, 66, 45, NULL); nuevo(T_TOQUE, 80, 70, "Mouse0");
   Control *p = nuevo(T_PALANCA, 15, 70, NULL); p->radio = 11; const char *L[] = { "KeyW", "KeyS", "KeyA", "KeyD" }; for (int i = 0; i < 4; i++) p->lado[i] = nu_indice(&N, L[i]);
 }
 static void tecla(const char *t, int a) { nu_tecla(&N, t, a, reloj); }
 
 int main(void) {
-  static const char *const G[] = { "pausa", "dedos", "seguido", "continuo" }; char texto[120];
-  for (int g = 0; g < 4; g++) for (int hz = 125; hz <= 1000; hz *= 2) {
+  char texto[120];
+  for (int hz = 125; hz <= 1000; hz *= 2) {
     // Seis segundos de giros de todas las velocidades, disparando y caminando a ratos: no se puede perder nada.
-    preparar(g); N.intervalo = 1000.0 / hz; nu_apuntar(&N, 1, reloj);
+    preparar(); N.intervalo = 1000.0 / hz; nu_apuntar(&N, 1, reloj);
     double sx = 0, sy = 0; int maximo = 0;
     for (int i = 0; i < 6000; i++) {
       hasta(reloj + 1);
@@ -47,26 +47,18 @@ int main(void) {
       if (apoyados() > maximo) maximo = apoyados();
     }
     tecla("Mouse0", 0); hasta(reloj + 100);
-    snprintf(texto, sizeof texto, "%s a %d Hz: el giro es exacto (%d recolocaciones)", G[g], hz, N.bordes);
-    ver(texto, (g == GIRO_CONTINUO ? N.bordes == 0 : N.bordes > 10) && fabs(girado[0] - sx / 10) < 1e-6 && fabs(girado[1] - sy / 10 * N.proporcion) < 1e-6);
-    hasta(reloj + 1200); snprintf(texto, sizeof texto, "%s a %d Hz: al parar no quedan dedos de más", G[g], hz); ver(texto, apoyados() == (g == GIRO_DEDOS || g == GIRO_CONTINUO) && maximo <= 4);
+    snprintf(texto, sizeof texto, "cámara a %d Hz: el giro es exacto (%d recolocaciones)", hz, N.bordes);
+    ver(texto, N.bordes > 10 && fabs(girado[0] - sx / 10) < 1e-6 && fabs(girado[1] - sy / 10 * N.proporcion) < 1e-6);
+    hasta(reloj + 1200); snprintf(texto, sizeof texto, "cámara a %d Hz: al parar no quedan dedos de más", hz); ver(texto, apoyados() == 0 && maximo <= 4);
     nu_soltar(&N); ver("soltar levanta todo", apoyados() == 0);
   }
-  preparar(GIRO_PAUSA); nu_apuntar(&N, 1, reloj);
+  preparar(); nu_apuntar(&N, 1, reloj);
   for (int i = 0; i < 400; i++) { hasta(reloj + 1); nu_mouse(&N, 1, 0, reloj); } hasta(reloj + 50);
   int m = 0; double igual = 99; for (int i = 2; i < nT; i++) if (T[i].a == MOVER && T[i - 1].a == MOVER) { m++; igual = fmin(igual, T[i].t - T[i - 1].t); }
   ver("a mano constante, un envío cada 4 ms", m >= 90 && m <= 110 && igual > 3.9);
   ver("siempre se apoya en el mismo punto", T[0].a == APOYAR && T[0].x == 66 && T[0].y == 45);
 
-  // Continuo: diez vueltas seguidas hacia el mismo lado sin un solo corte, y al parar vuelve a su sitio listo para seguir.
-  preparar(GIRO_CONTINUO); nu_apuntar(&N, 1, reloj); hasta(reloj + 50); int e0 = nT;
-  for (int i = 0; i < 2000; i++) { hasta(reloj + 4); nu_mouse(&N, 20, 0, reloj); }
-  int cortes = 0; for (int i = e0; i < nT; i++) cortes += T[i].a != MOVER;
-  ver("continuo: 40 pantallas de giro sin levantar el dedo", !cortes && fabs(girado[0] - 4000) < 1e-6);
-  hasta(reloj + 700); ver("continuo: quieto, vuelve a su sitio y queda apoyado", apoyados() == 1 && T[nT - 1].a == APOYAR && T[nT - 1].x == 66);
-  int e1 = nT; hasta(reloj + 5000); ver("continuo: y ahí se queda", nT == e1); nu_mouse(&N, 5, 0, reloj); ver("continuo: el primer movimiento sale al instante", nT == e1 + 1 && T[e1].a == MOVER);
-
-  preparar(GIRO_PAUSA); tecla("KeyW", 1);
+  preparar(); tecla("KeyW", 1);
   ver("palanca: primero se apoya en el centro", nT == 1 && T[0].a == APOYAR && T[0].x == 15 && T[0].y == 70);
   hasta(reloj + 60); ver("palanca: y sube", T[nT - 1].a == MOVER && fabs(T[nT - 1].y - 59) < 1e-9 && T[1].t - T[0].t >= 16.7);
   tecla("KeyS", 1); ver("palanca: con W puesta, S retrocede", fabs(T[nT - 1].y - 81) < 1e-9);
@@ -76,13 +68,13 @@ int main(void) {
   for (int i = 0; i < 500; i++) { static const char *const L[] = { "KeyW", "KeyS", "KeyA", "KeyD" }; tecla(L[(i * 7) % 4], (i * 5 / 3) % 2); hasta(reloj + (i * 13) % 45); }
   const char *L[] = { "KeyW", "KeyS", "KeyA", "KeyD" }; for (int i = 0; i < 4; i++) tecla(L[i], 0); hasta(reloj + 300); ver("palanca: tras 500 pulsaciones locas no queda pegada", !apoyados());
 
-  preparar(GIRO_PAUSA); Control *r = nuevo(T_REPETIDO, 30, 30, "KeyR"); r->veces = 10; tecla("KeyR", 1); hasta(reloj + 1000); tecla("KeyR", 0); hasta(reloj + 200);
+  preparar(); Control *r = nuevo(T_REPETIDO, 30, 30, "KeyR"); r->veces = 10; tecla("KeyR", 1); hasta(reloj + 1000); tecla("KeyR", 0); hasta(reloj + 200);
   m = 0; for (int i = 0; i < nT; i++) m += T[i].a == APOYAR; ver("repetir: unas diez veces por segundo", m >= 9 && m <= 11 && !apoyados());
-  preparar(GIRO_PAUSA); Control *a = nuevo(T_MACRO, 30, 30, "KeyG"); a->secuencia = 1; a->np = 3; a->punto[1][0] = 40; a->punto[1][1] = 40; a->punto[2][0] = 50; a->punto[2][1] = 50;
+  preparar(); Control *a = nuevo(T_MACRO, 30, 30, "KeyG"); a->secuencia = 1; a->np = 3; a->punto[1][0] = 40; a->punto[1][1] = 40; a->punto[2][0] = 50; a->punto[2][1] = 50;
   tecla("KeyG", 1); tecla("KeyG", 0); hasta(reloj + 1000); ver("macro: tres toques en orden aunque se suelte", nT == 6 && T[0].x == 30 && T[2].x == 40 && T[4].x == 50 && !apoyados());
-  preparar(GIRO_PAUSA); Control *d = nuevo(T_DESLIZAR, 50, 50, NULL); d->radio = 14; d->lado[0] = nu_indice(&N, "WheelUp"); nu_pulso(&N, "WheelUp", reloj); hasta(reloj + 300); ver("deslizar con la rueda", T[0].y == 50 && fabs(T[nT - 1].y - 36) < 1e-9 && !apoyados());
-  preparar(GIRO_PAUSA); Control *z = nuevo(T_ZOOM, 50, 50, NULL); z->radio = 14; z->acercar = nu_indice(&N, "KeyO"); tecla("KeyO", 1); hasta(reloj + 40); ver("zoom: dos dedos", apoyados() == 2); nu_soltar(&N); ver("zoom: cortado a la mitad se levanta", !apoyados());
-  preparar(GIRO_PAUSA); nuevo(T_LIBRE, 90, 10, "AltLeft"); nu_apuntar(&N, 1, reloj); nu_mouse(&N, 5, 0, reloj); double antes = girado[0]; tecla("AltLeft", 1); for (int i = 0; i < 50; i++) { hasta(reloj + 4); nu_mouse(&N, -5, 0, reloj); } ver("mirar libre no mueve la cámara", girado[0] == antes && D[160].x < 90); tecla("AltLeft", 0); ver("mirar libre se levanta", !D[160].abajo);
+  preparar(); Control *d = nuevo(T_DESLIZAR, 50, 50, NULL); d->radio = 14; d->lado[0] = nu_indice(&N, "WheelUp"); nu_pulso(&N, "WheelUp", reloj); hasta(reloj + 300); ver("deslizar con la rueda", T[0].y == 50 && fabs(T[nT - 1].y - 36) < 1e-9 && !apoyados());
+  preparar(); Control *z = nuevo(T_ZOOM, 50, 50, NULL); z->radio = 14; z->acercar = nu_indice(&N, "KeyO"); tecla("KeyO", 1); hasta(reloj + 40); ver("zoom: dos dedos", apoyados() == 2); nu_soltar(&N); ver("zoom: cortado a la mitad se levanta", !apoyados());
+  preparar(); nuevo(T_LIBRE, 90, 10, "AltLeft"); nu_apuntar(&N, 1, reloj); nu_mouse(&N, 5, 0, reloj); double antes = girado[0]; tecla("AltLeft", 1); for (int i = 0; i < 50; i++) { hasta(reloj + 4); nu_mouse(&N, -5, 0, reloj); } ver("mirar libre no mueve la cámara", girado[0] == antes && D[160].x < 90); tecla("AltLeft", 0); ver("mirar libre se levanta", !D[160].abajo);
   printf(mal ? "MAL %d\n" : "BIEN\n", mal);
   return mal != 0;
 }

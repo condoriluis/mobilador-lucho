@@ -6,7 +6,6 @@
 
 enum { APOYAR = 0, LEVANTAR = 1, MOVER = 2 };
 enum { T_TOQUE, T_LIBRE, T_REPETIDO, T_MACRO, T_PALANCA, T_DESLIZAR, T_ZOOM, T_MIRA };
-enum { GIRO_PAUSA, GIRO_DEDOS, GIRO_SEGUIDO, GIRO_CONTINUO };
 enum { MAX_CONTROLES = 2000, MAX_PUNTOS = 31, MAX_TECLAS = 512, LARGO_TECLA = 25 };
 
 typedef struct {
@@ -25,13 +24,12 @@ typedef void (*Salida)(void *dato, int accion, int id, double x, double y);
 typedef struct {
   Salida salida; void *dato;
   double proporcion, fps, intervalo;            // ancho/alto; FPS del juego; ms entre envíos de la cámara
-  int giro;
   Control c[MAX_CONTROLES]; int nc, mira;
   char tecla[MAX_TECLAS][LARGO_TECLA]; int nt;
   int abajo[MAX_TECLAS]; double soltarEn[MAX_TECLAS]; int contador;
   // --- cámara
-  int apuntando, estado, otro, hayViejo;
-  double pendX, pendY, ultimoEnvio, ultimoMovimiento, espera, px, py, vx, vy;
+  int apuntando, estado, otro;
+  double pendX, pendY, ultimoEnvio, ultimoMovimiento, espera, px, py;
   int bordes, envios;
 } Nucleo;
 

@@ -12,6 +12,7 @@ setTimeout(() => { console.error('FALLO: demasiado tiempo'); process.exit(1); },
 // Mueve el mouse desde otro proceso, a un ritmo dado, o pulsa teclas por su sitio en el teclado (scan code).
 const otro = (codigo) => new Promise((ok) => spawn(process.execPath, ['-e', `const u=require(${JSON.stringify(require.resolve('koffi'))}).load('user32.dll');${codigo}`], { stdio: 'inherit' }).on('exit', ok));
 const mover = (dx, veces, hz) => otro(`const f=u.func('void mouse_event(uint32_t q,int32_t x,int32_t y,uint32_t d,uintptr_t e)');let n=0,t=performance.now();while(n<${veces})if(performance.now()-t>=n*${1000 / hz}){f(1,${dx},0,0,0);n++;}`);
+const boton = (baja, sube, dato) => otro(`const f=u.func('void mouse_event(uint32_t q,int32_t x,int32_t y,uint32_t d,uintptr_t e)');f(${baja},0,0,${dato},0);const t=performance.now();while(performance.now()-t<60);f(${sube},0,0,${dato},0);`);
 const teclas = (lista) => otro(`const f=u.func('void keybd_event(uint8_t v,uint8_t s,uint32_t q,uintptr_t e)');const m=u.func('uint32_t MapVirtualKeyW(uint32_t c,uint32_t t)');for(const [s,a] of ${JSON.stringify(lista)}){f(m(s,1),s,a?0:2,0);const t=performance.now();while(performance.now()-t<60);}`);
 
 (async () => {
@@ -22,7 +23,7 @@ const teclas = (lista) => otro(`const f=u.func('void keybd_event(uint8_t v,uint8
   p.stdout.on('data', (d) => { dicho += d; const m = [...dicho.matchAll(/medidas (\{.*\})/g)].at(-1); if (m) medidas = JSON.parse(m[1]); });
   const orden = (...l) => p.stdin.write(l.join('\n') + '\n');
   const toques = () => { const r = []; for (let i = 0; i + 32 <= b.length; i += 32) r.push({ a: b[i + 1], id: Number(b.readBigUInt64BE(i + 2)), x: b.readInt32BE(i + 10), y: b.readInt32BE(i + 14) }); return r; };
-  const perfil = (hz) => orden('pantalla 2400 1080', 'reservadas F1', `perfil 2.2222 60 0 ${hz}`, 'c 7 40 50 50 10 50 50 8 80 0 0 0 0 - - - - - - -', 'c 4 80 15 70 11 0 0 8 80 0 0 0 0 - KeyW KeyS KeyA KeyD - -', 'c 0 120 30 30 10 0 0 8 80 0 0 0 0 F1 - - - - - -', 'c 0 160 40 30 10 0 0 8 80 0 0 0 0 Space - - - - - -', 'fin');
+  const perfil = (hz) => orden('pantalla 2400 1080', 'reservadas F1', `perfil 2.2222 60 ${hz}`, 'c 7 40 50 50 10 50 50 8 80 0 0 0 0 - - - - - - -', 'c 4 80 15 70 11 0 0 8 80 0 0 0 0 - KeyW KeyS KeyA KeyD - -', 'c 0 120 30 30 10 0 0 8 80 0 0 0 0 F1 - - - - - -', 'c 0 160 40 30 10 0 0 8 80 0 0 0 0 Space - - - - - -', 'c 0 200 50 30 10 0 0 8 80 0 0 0 0 Mouse3 - - - - - -', 'c 0 240 60 30 10 0 0 8 80 0 0 0 0 Mouse4 - - - - - -', 'c 0 280 70 30 10 0 0 8 80 0 0 0 0 Mouse1 - - - - - -', 'fin');
   console.log('nota  Windows', require('node:os').release(), require('node:os').version());
   await esperar(600); ver('conecta', dicho.includes('listo'), dicho.trim());
   perfil(250); orden('ventana 0', 'juego 1'); await esperar(200);
@@ -32,6 +33,17 @@ const teclas = (lista) => otro(`const f=u.func('void keybd_event(uint8_t v,uint8
   ver('teclado: W mueve la palanca', t.some((q) => q.id === 80 && q.a === 0) && t.some((q) => q.id === 80 && q.a === 2 && q.y < 700) && t.filter((q) => q.id === 80).at(-1)?.a === 1);
   ver('teclado: Espacio toca su botón', t.filter((q) => q.id === 160).map((q) => q.a).join() === '0,1');
   ver('teclado: un atajo de la app no llega al juego', !t.some((q) => q.id === 120));
+
+  // Los botones de más del mouse, con el cursor libre y apuntando: cada uno toca solo su control.
+  for (const mira of [0, 1]) {
+    orden(`mira ${mira}`); await esperar(60); b = Buffer.alloc(0);
+    for (const [nombre, id, baja, sube, dato] of [['lateral 1', 200, 0x80, 0x100, 1], ['lateral 2', 240, 0x80, 0x100, 2], ['rueda', 280, 0x20, 0x40, 0]]) {
+      b = Buffer.alloc(0); await boton(baja, sube, dato); await esperar(120);
+      const q = toques().filter((k) => k.id >= 200);
+      ver(`mouse: ${nombre}, ${mira ? 'apuntando' : 'con el cursor'}`, q.length === 2 && q.every((k) => k.id === id) && q.map((k) => k.a).join() === '0,1', q.map((k) => `${k.id}:${k.a}`).join(' '));
+    }
+  }
+  orden('mira 0');
 
   for (const [hz, envio] of [[125, 125], [500, 250], [1000, 125], [1000, 250], [1000, 1000]]) {
     perfil(envio); orden('mira 1'); await esperar(150); b = Buffer.alloc(0); horas = [];

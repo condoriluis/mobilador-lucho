@@ -287,7 +287,7 @@ function ratonDirecto(si) {
 const alMotorDecir = (...lineas) => { if (sesion.control && sesion.control.motor) sesion.control.motor(...lineas); };
 function pasarPerfil() {
   if (!sesion.control || !sesion.control.motor || !sesion.tamano) return;
-  const lineas = lineasDePerfil({ perfil: ajustes.perfiles[ajustes.perfil], tamano: sesion.tamano, giro: ajustes.giro, envio: ajustes.envio, atajos: ['F11', ajustes.atajoTeclas, ajustes.atajoEditar, ajustes.atajoVolver, ajustes.atajoTerminar] });
+  const lineas = lineasDePerfil({ perfil: ajustes.perfiles[ajustes.perfil], tamano: sesion.tamano, envio: ajustes.envio, atajos: ['F11', ajustes.atajoTeclas, ajustes.atajoEditar, ajustes.atajoVolver, ajustes.atajoTerminar] });
   if (lineas.join() === sesion.perfilPasado) return; // la opacidad, por ejemplo, no le importa: no se levanta ningún dedo
   sesion.perfilPasado = lineas.join(); alMotorDecir(...lineas);
 }
@@ -312,7 +312,7 @@ const medida = { capa: null, atasco: 0, toques: 0, fps: [], pausas: null };
 function medirDesdeCero() { Object.assign(medida, { capa: null, motor: null, atasco: 0, toques: 0, fps: [] }); medida.pausas?.disable(); medida.pausas = monitorEventLoopDelay({ resolution: 5 }); medida.pausas.enable(); }
 function informe() {
   const c = medida.capa || {}, f = [...medida.fps].sort((a, b) => a - b), p = medida.pausas, ms = (n) => (n / 1e6).toFixed(0), d = elegido();
-  return ['Mobilador USB ' + paquete.version, `Celular: ${d ? `${d.nombre}, Android ${d.android}, ${d.wifi ? 'Wi-Fi' : 'USB'}` : '-'}`, `Modo: ${ajustes.control}, giro ${ajustes.giro}, ${ajustes.tam} px, ${ajustes.fps === '0' ? 'sin tope de' : ajustes.fps} FPS, pantalla ${ajustes.pantallaOff ? 'apagada' : 'encendida'}, ${ajustes.codec}, ${ajustes.bitrate} Mbps, ventana ${ajustes.ventana} ${ajustes.juegoPct} %`,
+  return ['Mobilador USB ' + paquete.version, `Celular: ${d ? `${d.nombre}, Android ${d.android}, ${d.wifi ? 'Wi-Fi' : 'USB'}` : '-'}`, `Modo: ${ajustes.control}, ${ajustes.tam} px, ${ajustes.fps === '0' ? 'sin tope de' : ajustes.fps} FPS, pantalla ${ajustes.pantallaOff ? 'apagada' : 'encendida'}, ${ajustes.codec}, ${ajustes.bitrate} Mbps, ventana ${ajustes.ventana} ${ajustes.juegoPct} %`,
     `FPS: medio ${f[f.length >> 1] ?? '-'}, peor ${f[0] ?? '-'}, mejor ${f.at(-1) ?? '-'}, cuadros que la PC no mostró ${sesion.saltados}`, `Mouse: ${c.fuente || '-'}, ${c.avisos ?? 0} avisos, cada ${c.mitad ?? '-'} ms, 95 % ${c.p95 ?? '-'} ms, peor ${c.peor ?? '-'} ms, a la reserva ${c.reserva ?? 0} veces`,
     `Recorrido: directo ${c.directoX ?? 0}, ventana ${c.ventanaX ?? 0}`, `Mira: ${c.envios ?? 0} envios, ${c.bordes ?? 0} bordes, X ${c.sx ?? '-'}, Y ${c.sy ?? '-'}, en ${c.x ?? '-'},${c.y ?? '-'}, cursor ${ajustes.puntero}`,
     medida.motor ? `Motor nativo a ${ajustes.envio} Hz: ${medida.motor.avisos} avisos cada ${medida.motor.mitad} ms (95 % ${medida.motor.p95} ms), del aviso al envio ${medida.motor.envio50} ms (99 % ${medida.motor.envio99} ms), ${medida.motor.toques} toques, ${medida.motor.bordes} bordes, recorrido ${medida.motor.cuentas}, atasco ${medida.motor.atasco} bytes` : `Sin motor nativo. Toques: ${medida.toques}, atasco maximo ${medida.atasco} bytes`, `Pausas del programa: 99 % ${p ? ms(p.percentile(99)) : '-'} ms, peor ${p ? ms(p.max) : '-'} ms`, `Temperatura: ${estado.bateria?.temp ?? '-'}, ping ${sesion.ping ?? '-'}`].join('\n');
@@ -320,7 +320,7 @@ function informe() {
 function avisarCapa() {
   if (!capa || capa.isDestroyed()) return;
   pasarPerfil();
-  capa.webContents.send('juego', { motor: !!sesion.control?.motor, tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], indice: ajustes.perfil, color: ajustes.color, giro: ajustes.giro, perfiles: ajustes.perfiles.map((p) => p.nombre), verTeclas: ajustes.verTeclas,
+  capa.webContents.send('juego', { motor: !!sesion.control?.motor, tamano: sesion.tamano, perfil: ajustes.perfiles[ajustes.perfil], indice: ajustes.perfil, color: ajustes.color, perfiles: ajustes.perfiles.map((p) => p.nombre), verTeclas: ajustes.verTeclas,
     marco: sesion.caja && !sesion.caja.completa ? MARCO : 0, panel: panelPuesto, opacidad: ajustes.opacidad,
     atajos: { teclas: ajustes.atajoTeclas, editar: ajustes.atajoEditar, volver: ajustes.atajoVolver, terminar: ajustes.atajoTerminar } });
   motorAtento();
@@ -667,7 +667,6 @@ const ORDENES = {
   medidas: (dato) => { if (dato && typeof dato === 'object' && JSON.stringify(dato).length < 2000) medida.capa = dato; },
   diagnostico: () => { clipboard.writeText(informe()); return 'Diagnóstico copiado. Pégalo en el chat.'; },
   // Cambiar jugando la forma de girar: es la única manera de saber cuál lleva mejor ese juego.
-  giro: () => { const v = ['pausa', 'dedos', 'seguido', 'continuo']; ajustes = sanear({ giro: v[(v.indexOf(ajustes.giro) + 1) % 4] }, ajustes); guardarAjustes(); pasarPerfil(); avisar(); return ajustes.giro; },
   ratonDirecto: (dato) => { ratonDirecto(dato === true && !!capa && !capa.isDestroyed() && capa.isFocused() && !enPausa); },
   escGlobal: (dato) => { escDelJuego(dato === true && !!capa && !capa.isDestroyed() && capa.isFocused() && !enPausa); },
   tecla: async (dato) => { const d = elegido(); if (d && TECLAS[dato]) await adb.tecla(d.serial, TECLAS[dato]); },
@@ -748,7 +747,7 @@ else {
     cargarAjustes();
     ipcMain.handle('orden', async (evento, orden, dato) => {
       const desdeCapa = esDe(evento, capa);
-      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego', 'editor', 'perfilVivo', 'gesto', 'medidas', 'giro', 'ratonDirecto', 'escGlobal', 'movimiento'].includes(orden))) return { error: 'No permitido.' };
+      if (!esDe(evento, ventana) && !(desdeCapa && ['terminar', 'guardarPerfil', 'ventanaJuego', 'editor', 'perfilVivo', 'gesto', 'medidas', 'ratonDirecto', 'escGlobal', 'movimiento'].includes(orden))) return { error: 'No permitido.' };
       if (!Object.hasOwn(ORDENES, orden)) return { error: 'Orden desconocida.' };
       try { return { dato: await ORDENES[orden](dato) }; } catch (e) { return { error: e.message || 'Algo falló.' }; }
     });

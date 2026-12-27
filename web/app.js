@@ -160,7 +160,6 @@ const pantalla = () => grupo('Ventana del juego', A().control === 'propio' ? [
   A().ventana !== 'completa' && fRango('juegoPct', 'Ventana', '', 30, 100, 5, ' %'),
   fSw('verDatos', 'Mostrar FPS y ping', ''), fSw('verTeclas', 'Mostrar las teclas', ''),
   fRango('opacidad', 'Opacidad de las teclas', '', 10, 100, 5, ' %'),
-  elige('giro', 'Giro de la cámara (F3)', [['pausa', 'Normal'], ['dedos', 'Dos dedos'], ['seguido', 'Seguido'], ['continuo', 'Continuo (prueba)']]),
   elige('envio', 'Envío de la cámara', [['125', '125 Hz, recomendado'], ['250', '250 Hz'], ['500', '500 Hz'], ['1000', '1000 Hz']]),
 ] : [elige('ventana', 'Tamaño', VENTANAS), elige('ajuste', 'Ajuste', [['letterbox', 'Proporcional'], ['stretched', 'Estirar']]), fSw('encima', 'Siempre encima', '')]);
 const movil = () => grupo('Celular', [

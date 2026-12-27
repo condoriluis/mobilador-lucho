@@ -47,7 +47,6 @@ function soltarTodo() {
 function montar(dato) {
   ultimo = dato; conMotor = !!dato.motor;
   document.documentElement.dataset.color = dato.color || 'cian';
-  giro = dato.giro || giro;
   tamano = dato.tamano; atajos = dato.atajos || atajos;
   altoMarco = dato.marco || 0; anchoPanel = dato.panel || 0;
   document.body.classList.toggle('acoplado', !!anchoPanel);
@@ -235,17 +234,14 @@ function soltarBoton(b) {
 }
 
 // ---------- mira con el mouse ----------
-// La mira es un dedo que se arrastra con el mouse. Al llegar al borde de la pantalla hay que apoyarlo de nuevo en su sitio,
-// y cada juego lo entiende mejor de una manera. Se elige jugando, con F3:
-//  - pausa: lo levanta, deja pasar un cuadro del juego y lo apoya (así lo hace QtScrcpy);
-//  - dedos: apoya otro dedo antes de levantar el primero, para que nunca falte uno;
-//  - seguido: lo levanta y lo apoya en el mismo instante.
+// La mira es un dedo que se arrastra con el mouse. Al llegar al borde de la pantalla hay que apoyarlo de nuevo en su sitio:
+// lo levanta, deja pasar un cuadro del juego y lo apoya, como hace QtScrcpy.
 // scrcpy da al dedo nuevo el número del que se acaba de levantar: sin un cuadro de por medio, un juego puede no ver el cambio.
 // Lo que se mueva el mouse mientras tanto se guarda y se aplica después. Con el mouse quieto un rato, el dedo se levanta.
-const MIRA_MS = 4, MIRA_REPOSO_MS = 500, GIROS = { continuo: 'Giro continuo (prueba)', pausa: 'Giro normal', dedos: 'Giro con dos dedos', seguido: 'Giro seguido' };
+const MIRA_MS = 4, MIRA_REPOSO_MS = 500;
 // Cuántas cuentas del mouse recorren la pantalla con la sensibilidad al 50 %. Fijo: la mira va igual en ventana y a pantalla completa.
 const MIRA_CUENTAS = 1000;
-let pendX = 0, pendY = 0, ultimoEnvio = 0, relojCuadro = 0, giro = 'pausa', cambioDedo = 0, dedoViejo = null;
+let pendX = 0, pendY = 0, ultimoEnvio = 0, relojCuadro = 0, cambioDedo = 0;
 const dedoMira = () => mira.id + (mira.otro ? 1 : 0);
 function empezarMira() {
   if (!mira || mira.activa) return;
@@ -253,19 +249,15 @@ function empezarMira() {
   mira.px = mira.x; mira.py = mira.y;
   tocar(ABAJO, dedoMira(), mira.px, mira.py);
 }
-function soltarViejo() { if (dedoViejo) { tocar(ARRIBA, ...dedoViejo); dedoViejo = null; } }
 function soltarMira() {
   clearTimeout(cambioDedo); cambioDedo = 0;
-  soltarViejo();
   if (mira && mira.activa) { mira.activa = false; tocar(ARRIBA, dedoMira(), mira.px, mira.py); }
 }
 function cambiarDedo() {
   medir.bordes++;
-  if (giro === 'dedos') { dedoViejo = [dedoMira(), mira.px, mira.py]; mira.activa = false; empezarMira(); } else soltarMira();
-  if (giro === 'seguido') return;
+  soltarMira();
   cambioDedo = setTimeout(() => {
     cambioDedo = 0;
-    soltarViejo();
     if (apuntando && !enPausa) { empezarMira(); enviarMira(); }
   }, cuadroMs());
 }
@@ -532,7 +524,6 @@ window.addEventListener('keydown', (e) => {
   if (e.code === atajos.teclas) return document.body.classList.toggle('ocultas');
   if (e.code === atajos.editar) return editar();
   if (e.code === 'F11') return window.api.pedir('ventanaJuego', 'completa');
-  if (e.code === 'F3' && !porTecla.has('F3')) { if (!e.repeat) window.api.pedir('giro').then((r) => { if (r && r.dato) { soltarMira(); giro = r.dato; decir(GIROS[giro], 2500); } }); return; }
   if (e.code === perfil.cursor && mira) return maestra(true);
   pulsadas.add(e.code);
   boton(e.code, true);
