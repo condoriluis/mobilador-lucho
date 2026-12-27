@@ -82,7 +82,7 @@ jobs:
 
           - **Mobilador-USB-Instalador**: liviano. Descarga los componentes al abrirlo; necesita internet.
           - **Mobilador-USB-Completo**: lleva todo dentro; sirve sin internet.
-          - **Mobilador-USB-Android** (.apk): la app de teclas para el celular (Android 8 o superior). Se instala en el celular y se activa desde la app de PC, en «Teclas y mouse».
+          - **Mobilador-USB-Android** (.apk): la app de teclas para el celular (Android 8 o superior). Se instala en el celular y se activa desde la app de PC, en Teclas.
 
           Windows mostrará «editor desconocido» mientras no esté firmado: pulsa «Más información» y «Ejecutar de todas formas».
 
