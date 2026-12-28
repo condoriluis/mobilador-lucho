@@ -1,101 +1,72 @@
-# Mobilador LcZ
+<p align="center"><img src="web/icono.png" width="88" alt=""></p>
+<h1 align="center">Mobilador LcZ</h1>
+<p align="center">Juega en tu PC los juegos de tu celular Android, con teclado y mouse.</p>
+<p align="center"><a href="https://github.com/condoriluis/mobilador-lucho/releases"><b>Descargar para Windows</b></a></p>
 
-El plan del proyecto está en [docs/ESPECIFICACION.md](docs/ESPECIFICACION.md). El instalador y la app de Android todavía
-llevan el nombre anterior, Mobilador USB.
+![Pantalla principal de Mobilador LcZ](docs/capturas/jugar.png)
 
-Juega en tu PC con Windows los juegos de tu celular Android, con teclado, mouse o mando.
-Mobilador USB, de luchodev, es un panel de control sencillo: por dentro usa [scrcpy](https://github.com/Genymobile/scrcpy) y ADB.
+El juego corre en tu celular y lo ves y controlas desde la PC, por cable USB o Wi-Fi. No es un emulador y no se instala
+nada en el celular.
 
 ## Qué hace
 
-- **Jugar**: en una sola pantalla se elige cómo controlar el juego y la calidad, y se pulsa Jugar. Abre el juego en su propia ventana. Muestra FPS, temperatura y batería, y permite capturar, grabar y usar los botones del celular.
-- **Teclas y mouse**, de tres maneras:
-  - **App de teclas** (por defecto): el celular ve un teclado y un mouse reales, para K2er o GG Mouse Pro.
-  - **Mapeo propio**: la app convierte teclas y mouse en toques. Perfiles y botones sin límite, palanca de
-    movimiento, mira con el mouse y macros (una tecla que toca varios puntos, a la vez o uno tras otro, con
-    repetición opcional). Las teclas se editan sobre una captura o en vivo encima del juego.
-  - **Directo**: el mouse toca la pantalla y el teclado escribe.
-- **Ajustes**: en una sola página, imagen, ventana del juego, sonido, celular, color de la app y atajos.
-- **Atajos**: las teclas para mostrar las teclas, volver al juego, terminar y soltar el cursor se pueden cambiar.
-- **Celulares**: elegir celular, pasar de USB a Wi-Fi y guía para activar la depuración USB.
+- **Teclas y mouse a tu gusto.** Caminar, apuntar, disparar, mirar libre, deslizar, zoom y macros.
+- **Cámara fluida.** Un motor propio lee el mouse completo y lo convierte en toques.
+- **Edición durante el juego.** Pulsa F2, arrastra un control a su sitio y elige su tecla.
+- **Sensibilidad X e Y por separado**, y un perfil de teclas para cada juego.
+- **FPS, ping, temperatura y batería** a la vista.
+- **Sonido en la PC**, capturas y grabación de la partida.
 
-## Desarrollo
+## Empezar
 
-```bash
-npm install
-npm run scrcpy      # descarga scrcpy oficial y comprueba su huella SHA-256
-npm test
-npm start
-npm run instalador  # genera en dist/ los dos instaladores de Windows (también desde Linux)
-```
+1. Descarga el instalador desde [Releases](https://github.com/condoriluis/mobilador-lucho/releases) y ábrelo.
+   - `Instalador`: liviano, necesita internet.
+   - `Completo`: funciona sin internet.
+2. En el celular, activa la **Depuración USB**. La pestaña Celular explica cómo.
+3. Conecta el cable y toca **Permitir** en el celular.
+4. Elige **Mapeo propio** y pulsa **Jugar**.
 
-## Instaladores
+Para actualizar, instala encima: tus teclas y ajustes se conservan.
 
-`npm run instalador` genera dos archivos, y GitHub Actions los publica juntos en cada versión:
+**Necesitas:** Windows 10 u 11 de 64 bits y Android 5 o superior. El sonido en la PC requiere Android 11.
 
-- `Mobilador-USB-Instalador-<versión>.exe`: liviano (unos 180 KB). Al abrirlo descarga el instalador completo de esa
-  misma versión, comprueba su huella SHA-256 y lo instala. Necesita internet.
-- `Mobilador-USB-Completo-<versión>.exe`: lleva todo dentro. Sirve sin internet.
+> El instalador todavía no tiene firma digital y Windows puede avisar al abrirlo. Descárgalo solo desde este repositorio.
 
-Una versión publicada no se regenera: el liviano lleva anotada la huella del completo. Para publicar cambios hay que
-subir el número de versión en `package.json`.
+## Tus teclas
 
-## App para Android
+![Editor de teclas](docs/capturas/teclas.png)
 
-En `android/` está **Mobilador USB para Android**: una app de teclas para el celular, al estilo de K2er o GG Mouse Pro.
-Convierte el teclado y el mouse en toques sobre el juego, con botón flotante, teclas a la vista y editor encima del juego
-(botones, palanca, mira con sensibilidad y macros).
+También se editan durante el juego, con F2:
 
-1. Instala el `.apk` en el celular y ábrelo una vez. Dale el permiso de «Mostrar sobre otras apps».
-2. Conecta el celular a la PC por USB (con la depuración USB encendida) y, en Mobilador USB para PC, entra a
-   **Teclas y mouse › App de teclas** y pulsa **Activar en el celular**. Hay que repetirlo cada vez que el celular se reinicia.
-   En Xiaomi, Redmi y POCO activa también «Depuración USB (ajustes de seguridad)».
-   **Sin PC** (Android 11 o superior): instala [Shizuku](https://shizuku.rikka.app/), inícialo con la depuración
-   inalámbrica y, en la app, pulsa **Activar sin PC**.
-3. En el celular, pulsa **Iniciar el botón flotante**, abre el juego y, desde el botón, **Editar teclas** y **Activar teclas**.
+![Editor durante el juego](docs/capturas/editor.png)
 
-Con las teclas activas, el mouse mueve un cursor propio que se comporta como un dedo (clic para tocar, arrastrar para
-deslizar). Tres teclas maestras, que se cambian en la pantalla principal: **cursor o mira** (Bloq Mayús; un toque cambia y, mantenida, cambia un momento),
-**activar / pausar** (F10) y **ver / ocultar** las teclas (F9). Al actualizar la app hay que activar el servicio de nuevo.
-
-El teclado y el mouse pueden ser los de la PC (con Mobilador USB en modo «App de teclas») o estar conectados al celular
-por cable OTG o Bluetooth.
-
-Por dentro son dos piezas: la app (`android/app`, Java; su única biblioteca externa es la de Shizuku) y un servicio en C (`android/nativo`) que
-lee `/dev/input`, aplica el perfil y envía los toques a `scrcpy-server`. El servicio corre con los permisos de `adb shell`,
-por eso se activa desde la PC. Su lógica se prueba en cualquier Linux: `sh android/nativo/compilar.sh` la prueba y compila
-(necesita el NDK), y `cd android && ./gradlew assembleRelease` genera el APK. El APK sale firmado con una llave de pruebas
-que está en el repositorio; para distribuirlo en serio hay que firmarlo con una llave privada.
-
-## Cómo está hecho
-
-| Archivo | Para qué |
+| Tecla | Durante el juego |
 |---|---|
-| `electron/main.js` | Ventanas, partida y órdenes de la interfaz |
-| `electron/adb.js` | Comandos al celular y lectura de sus respuestas |
-| `electron/scrcpy.js` | Ajustes convertidos en argumentos de scrcpy; mensaje de toque |
-| `electron/control.js` | Canal de toques del mapeo propio |
-| `electron/ajustes.js` | Valores por defecto, modos y saneado |
-| `web/` | Panel (`index.html`) y capa de teclas sobre el juego (`juego.html`) |
-| `web/editor.js` | Editor de teclas, compartido por el panel y por la edición en vivo |
+| Alt | Cambiar entre cursor y mira |
+| F1 | Mostrar u ocultar las teclas |
+| F2 | Editar las teclas |
+| F8 | Volver al juego |
+| F10 | Terminar |
+| F11 | Pantalla completa |
 
-Detalles que importan en Windows:
+Todas se pueden cambiar, menos F11.
 
-- scrcpy se lanza a través de `cmd` oculto, igual que su lanzador oficial sin consola. Lanzarlo oculto
-  directamente escondería también la ventana del juego.
-- Con mapeo propio, una capa transparente sobre el juego recoge teclado y mouse y los envía como toques por un
-  segundo servidor de scrcpy (sin video ni audio). En Windows la pantalla completa es la misma ventana agrandada; la ventana es siempre horizontal y,
-  si el celular está en vertical, su imagen sale centrada y sin teclas.
-- Con mapeo propio el juego se ve como una ventana normal: la capa dibuja una barra de título (mover, achicar,
-  agrandar, maximizar, pantalla completa y cerrar) encima del video de scrcpy, que va sin bordes. Al moverla o
-  cambiarle el tamaño, el video se reabre en el sitio nuevo.
-- El botón «Teclas» de esa barra (o F2) abre el editor en vivo: una paleta de controles (toque, palanca, mira y
-  macro) que se arrastran al juego, y los datos del control elegido. Cada control
-  acepta cualquier tecla, botón del mouse o la rueda.
-- Durante una partida con mapeo propio, por defecto: F1 muestra u oculta las teclas, F2 abre el editor en vivo
-  (doble clic pone un botón y espera su tecla; otra vez F2 guarda), F8 devuelve el control al juego y F10 termina. Se cambian en Atajos.
+## Ajustes
 
-Seguridad: la interfaz corre aislada (sin Node, con CSP), todas las órdenes se validan en `main.js` y los
-comandos se lanzan sin shell. scrcpy no se guarda en el repo: se descarga del sitio oficial con huella fija.
+![Ajustes](docs/capturas/ajustes.png)
 
-Los programas de terceros y sus licencias están en `AVISOS.md`.
+## Conectar el celular
+
+![Conexión del celular](docs/capturas/celulares.png)
+
+## Aviso
+
+Algunos juegos, como Free Fire, pueden suspender cuentas por usar teclado y mouse. Úsalo bajo tu responsabilidad.
+
+## Más
+
+- [Desarrollo](docs/DESARROLLO.md): compilar, probar y publicar.
+- [App para Android](docs/ANDROID.md): en pausa.
+- [Licencias de terceros](AVISOS.md).
+
+Hecho por luchodev. Funciona con [scrcpy](https://github.com/Genymobile/scrcpy), de Genymobile y Romain Vimont.
