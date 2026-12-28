@@ -266,9 +266,8 @@ const cabe = (v, d, a, b) => Math.max(0, d > 0 && v + d > b ? (b - v) / d : d < 
 function enviarMira() {
   if (!mira || !apuntando || enPausa || (!pendX && !pendY)) return;
   const paso = (x, y) => [(x / MIRA_CUENTAS) * 100 * (mira.sx / 50), (y / MIRA_CUENTAS) * (caja.width / caja.height) * 100 * (mira.sy / 50) * (mira.invertir ? -1 : 1)];
-  // Opcional: mientras se dispara, el mouse arrastra el propio botón de disparo, como hace el pulgar en el celular.
   // Mirar libre: mientras se mantiene su tecla, el mouse mueve ese dedo y la mira se queda donde está.
-  const tiro = botones.find((b) => b.pulsado && b.tipo === 'libre') || (mira.arrastre && botones.find((b) => b.pulsado && b.tipo === 'toque' && b.tecla === 'Mouse0'));
+  const tiro = botones.find((b) => b.pulsado && b.tipo === 'libre');
   if (tiro) {
     const [dx, dy] = paso(pendX, pendY);
     pendX = 0; pendY = 0; ultimoEnvio = performance.now();

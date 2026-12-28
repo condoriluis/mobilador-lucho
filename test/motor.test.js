@@ -50,7 +50,7 @@ test('motor: el programa envía los toques y levanta los dedos al irse', { skip:
       assert.notEqual(id, 120, 'un atajo de la app no llega al juego');
     }
     assert.equal(dedos.size, 0, 'no queda ningún dedo apoyado');
-    assert.equal(recorrido, 600, '250 cuentas son el 25 % de la pantalla');
+    assert.equal(recorrido, 612, '250 cuentas son el 25 % de la pantalla, más los 12 píxeles del arranque');
     const m = JSON.parse(/medidas (.*)/.exec(dicho)[1]);
     assert.equal(m.avisos, 50); assert.match(dicho, /cerrado/);
   }

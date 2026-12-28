@@ -23,7 +23,7 @@ const teclas = (lista) => otro(`const f=u.func('void keybd_event(uint8_t v,uint8
   p.stdout.on('data', (d) => { dicho += d; const m = [...dicho.matchAll(/medidas (\{.*\})/g)].at(-1); if (m) medidas = JSON.parse(m[1]); });
   const orden = (...l) => p.stdin.write(l.join('\n') + '\n');
   const toques = () => { const r = []; for (let i = 0; i + 32 <= b.length; i += 32) r.push({ a: b[i + 1], id: Number(b.readBigUInt64BE(i + 2)), x: b.readInt32BE(i + 10), y: b.readInt32BE(i + 14) }); return r; };
-  const perfil = (hz) => orden('pantalla 2400 1080', 'reservadas F1', `perfil 2.2222 60 ${hz}`, 'c 7 40 50 50 10 50 50 8 80 0 0 0 0 - - - - - - -', 'c 4 80 15 70 11 0 0 8 80 0 0 0 0 - KeyW KeyS KeyA KeyD - -', 'c 0 120 30 30 10 0 0 8 80 0 0 0 0 F1 - - - - - -', 'c 0 160 40 30 10 0 0 8 80 0 0 0 0 Space - - - - - -', 'c 0 200 50 30 10 0 0 8 80 0 0 0 0 Mouse3 - - - - - -', 'c 0 240 60 30 10 0 0 8 80 0 0 0 0 Mouse4 - - - - - -', 'c 0 280 70 30 10 0 0 8 80 0 0 0 0 Mouse1 - - - - - -', 'fin');
+  const perfil = (hz) => orden('pantalla 2400 1080', 'reservadas F1', `perfil 2.2222 60 ${hz}`, 'c 7 40 50 50 10 50 50 8 80 0 0 0 - - - - - - -', 'c 4 80 15 70 11 0 0 8 80 0 0 0 - KeyW KeyS KeyA KeyD - -', 'c 0 120 30 30 10 0 0 8 80 0 0 0 F1 - - - - - -', 'c 0 160 40 30 10 0 0 8 80 0 0 0 Space - - - - - -', 'c 0 200 50 30 10 0 0 8 80 0 0 0 Mouse3 - - - - - -', 'c 0 240 60 30 10 0 0 8 80 0 0 0 Mouse4 - - - - - -', 'c 0 280 70 30 10 0 0 8 80 0 0 0 Mouse1 - - - - - -', 'fin');
   console.log('nota  Windows', require('node:os').release(), require('node:os').version());
   await esperar(600); ver('conecta', dicho.includes('listo'), dicho.trim());
   perfil(250); orden('ventana 0', 'juego 1'); await esperar(200);
@@ -51,7 +51,8 @@ const teclas = (lista) => otro(`const f=u.func('void keybd_event(uint8_t v,uint8
     orden('medidas'); await esperar(60); const base = medidas.cuentas, avisos = medidas.avisos;
     await mover(3, n, hz); await esperar(120); orden('medidas'); await esperar(80);
     const h = horas.slice(1).map((x, i) => x - horas[i]).sort((x, y) => x - y), q = (f) => h[Math.floor(h.length * f)]?.toFixed(1);
-    let recorrido = 0; const dedos = new Map(); for (const k of toques()) { if (k.a === 2) recorrido += k.x - dedos.get(k.id); if (k.a === 1) dedos.delete(k.id); else dedos.set(k.id, k.x); }
+    let recorrido = 0; const dedos = new Map(); for (const k of toques()) { if (k.a === 2) recorrido += k.x - dedos.get(k.id); if (k.a === 1) dedos.delete(k.id); else dedos.set(k.id, k.x + (k.a === 0 ? 12 : 0)); }
+    // Los 12 píxeles del apoyo son el arranque, que el juego ignora.
     ver(`mouse a ${hz} Hz, envío a ${envio} Hz: no se pierde nada`, medidas.cuentas - base === 3 * n && Math.abs(recorrido - 3 * n * 2.4) < 12, `${medidas.cuentas - base} de ${3 * n}; giro ${recorrido} de ${3 * n * 2.4}`);
     ver('   del aviso al envío: menos de 2 ms en el 99 %', medidas.envio99 < 2, `mitad ${medidas.envio50} ms, 99 % ${medidas.envio99} ms; entre envíos: mitad ${q(0.5)} ms, 95 % ${q(0.95)} ms; Windows entregó ${medidas.avisos - avisos} avisos de ${n}`);
     orden('mira 0'); await esperar(60);

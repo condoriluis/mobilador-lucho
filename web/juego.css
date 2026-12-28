@@ -1,8 +1,9 @@
 /* Capa transparente sobre la ventana del juego. Casi invisible: no puede ser del todo transparente o Windows deja pasar los clics. */
 html, body { height: 100%; margin: 0; overflow: hidden; background: rgba(0, 0, 0, .01); color: var(--tinta); font: 16px/1.4 "Segoe UI", system-ui, sans-serif; user-select: none; cursor: default; }
 #video { position: absolute; }
-/* Lo que el video no llena (celular en vertical, o pantalla completa) va en negro. */
-body #video { box-shadow: 0 0 0 100vmax #000; }
+/* Lo que el video no llena (celular en vertical, o pantalla completa) va en negro. Monta 1 px sobre el video: su ventana va en
+   píxeles enteros y este hueco no, y con la diferencia quedaba una fila sin cubrir por la que se veía lo de detrás. */
+body #video::before { content: ""; position: absolute; inset: 1px; box-shadow: 0 0 0 100vmax #000; pointer-events: none; }
 
 /* Barra de título del juego: se arrastra para mover la ventana. */
 #marco { position: absolute; z-index: 2; inset: 0 0 auto 0; height: 34px; display: flex; align-items: center; padding-left: 12px; background: var(--lado); border-bottom: 1px solid var(--linea); font-size: 14px; font-weight: 600; -webkit-app-region: drag; }

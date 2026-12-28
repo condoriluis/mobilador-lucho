@@ -219,7 +219,7 @@ class EditorTeclas {
     let cuerpo = conTecla(k) ? captar('tecla', 'Tecla') : '';
     if (LADOS[k.tipo]) cuerpo = `<div class="lados">${LADOS[k.tipo].map((c) => captar(c, CAMPOS[c])).join('')}</div>` + rango('radio', 'Tamaño', ...{ palanca: [3, 30], deslizar: [5, 40], zoom: [5, 35] }[k.tipo], 1, ' %');
     if (k.tipo === 'repetido') cuerpo += rango('veces', 'Toques por segundo', 2, 20, 1, '');
-    if (k.tipo === 'mira') cuerpo = captar('cursor', 'Tecla maestra') + rango('sx', 'Sensibilidad X', 1, 200, 1, ' %') + rango('sy', 'Sensibilidad Y', 1, 200, 1, ' %') + sw('arrastre', 'Arrastrar el disparo') + sw('invertir', 'Invertir eje Y');
+    if (k.tipo === 'mira') cuerpo = captar('cursor', 'Tecla maestra') + rango('sx', 'Sensibilidad X', 1, 200, 1, ' %') + rango('sy', 'Sensibilidad Y', 1, 200, 1, ' %') + sw('invertir', 'Invertir eje Y');
     if (k.tipo === 'macro') {
       cuerpo += `<div class="seg" role="group" aria-label="Cómo toca">${[['juntos', 'Todo a la vez'], ['secuencia', 'Uno tras otro']].map(([v, t]) => `<button type="button" data-e="modo" data-v="${v}" aria-pressed="${k.modo === v}">${t}</button>`).join('')}</div>
       ${k.modo === 'secuencia' ? rango('pausa', 'Pausa', 20, 1000, 10, ' ms') + sw('repetir', 'Repetir al mantener') : ''}
@@ -241,7 +241,7 @@ class EditorTeclas {
     if (orden === 'escucha') { this.aviso = ''; this.nuevo = -1; this.escucha = this.escucha === v ? '' : v; return this.pintar(); }
     this.escucha = ''; this.nuevo = -1; this.aviso = '';
     if (orden === 'modo') this.cambiar((_, k) => { k.modo = v; });
-    if (['repetir', 'arrastre', 'invertir'].includes(orden)) this.cambiar((_, k) => { k[orden] = !k[orden]; });
+    if (['repetir', 'invertir'].includes(orden)) this.cambiar((_, k) => { k[orden] = !k[orden]; });
     if (orden === 'mas') this.cambiar((_, k) => { const n = k.puntos.length; k.puntos.push({ x: Math.min(96, k.x + 6 * (n + 1)), y: k.y }); });
     if (orden === 'menos') this.cambiar((_, k) => { k.puntos.pop(); });
     if (orden === 'quitar') this.quitar(this.sel);

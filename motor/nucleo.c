@@ -2,14 +2,13 @@
 #include <math.h>
 #include <string.h>
 
-enum { TOQUE_MS = 35, SALIDA_MS = 90, RAMPA_MS = 8, GESTO_MS = 12, PASOS = 6, PULSO_MS = 50, REPOSO_MS = 500 };
+enum { TOQUE_MS = 35, SALIDA_MS = 90, RAMPA_MS = 8, GESTO_MS = 12, PASOS = 6, PULSO_MS = 50 };
 #define MIRA_CUENTAS 1000.0 // cuentas del mouse que recorren la pantalla con la sensibilidad al 50 %
 #define NUNCA 1e300
-// Hasta dónde puede ir el dedo de la cámara, en porcentaje de la pantalla.
-#define X0 3.0
-#define X1 97.0
-#define Y0 5.0
-#define Y1 95.0
+// Lo que un juego ignora de un dedo recién apoyado, hasta que lo da por arrastrado. En píxeles del celular.
+#define ARRANQUE 12.0
+// Hasta dónde puede alejarse el dedo de la cámara, en píxeles: así sus coordenadas caben en 16 bits.
+#define LEJOS 28000.0
 
 static double entre(double v, double a, double b) { return v < a ? a : v > b ? b : v; }
 /** Lo que dura un cuadro del juego, con un poco de margen. */
@@ -18,7 +17,7 @@ static void tocar(Nucleo *n, int accion, int id, double x, double y) { n->salida
 
 void nu_iniciar(Nucleo *n, Salida salida, void *dato) {
   memset(n, 0, sizeof *n);
-  n->salida = salida; n->dato = dato; n->proporcion = 16.0 / 9; n->fps = 60; n->intervalo = 4; n->mira = -1; n->ultimoEnvio = -NUNCA;
+  n->salida = salida; n->dato = dato; n->proporcion = 16.0 / 9; n->ancho = 1920; n->fps = 60; n->intervalo = 4; n->mira = -1; n->ultimoEnvio = -NUNCA;
 }
 int nu_indice(Nucleo *n, const char *nombre) {
   if (!nombre || !*nombre || !strcmp(nombre, "-")) return -1;
@@ -120,16 +119,18 @@ static void botonTiempo(Nucleo *n, Control *c, double t) {
 }
 
 // ---------- cámara ----------
-// Es un dedo que se arrastra con el mouse, sin aceleración y siempre desde el mismo punto. Al llegar al borde lo levanta,
-// espera un cuadro y lo apoya otra vez en su sitio. Es lo que hace QtScrcpy, con una diferencia: él descarta lo que se mueve
-// el mouse durante esa espera y aquí se guarda y se aplica después, así el giro total es exacto. También como él, con el
-// mouse quieto medio segundo el dedo se levanta.
+// Es un dedo que se arrastra con el mouse, sin aceleración. Se comporta como el de BlueStacks: se apoya una vez, con el primer
+// movimiento, y sigue apoyado mientras se apunta. No se levanta con el mouse quieto ni al llegar al borde, sigue más allá:
+// Android manda el arrastre entero a la ventana donde empezó. Cada vez que se levanta y se apoya, el juego ignora el principio
+// del arrastre siguiente, y la cámara no responde: se notaba al disparar o tras estar quieto.
+// Solo si se aleja muchísimo (unas once pantallas) se recoloca; lo que se mueva el mouse mientras tanto se aplica después.
 // estado: 0 sin dedo, 2 apoyado, 3 levantado a la espera.
 static int dedo(const Nucleo *n) { return n->c[n->mira].id + n->otro; }
-static void apoyarMira(Nucleo *n) {
-  Control *m = &n->c[n->mira];
+/** Lo apoya un poco por detrás de su sitio, en contra del avance (dx, dy): así el primer movimiento ya cuenta. */
+static void apoyarMira(Nucleo *n, double dx, double dy) {
+  Control *m = &n->c[n->mira]; double alto = n->ancho / n->proporcion, l = hypot(dx * n->ancho, dy * alto);
   n->otro = !n->otro; n->px = m->x; n->py = m->y;
-  tocar(n, APOYAR, dedo(n), n->px, n->py);
+  tocar(n, APOYAR, dedo(n), m->x - (l ? dx * n->ancho / l * ARRANQUE / n->ancho * 100 : 0), m->y - (l ? dy * alto / l * ARRANQUE / alto * 100 : 0));
   n->estado = 2;
 }
 static void soltarMira(Nucleo *n) {
@@ -137,17 +138,15 @@ static void soltarMira(Nucleo *n) {
   if (n->estado == 2) tocar(n, LEVANTAR, dedo(n), n->px, n->py);
   n->estado = 0;
 }
-/** Qué parte de un avance `d` desde `v` cabe entre `a` y `b`, de 0 a 1. */
-static double cabe(double v, double d, double a, double b) { return fmax(0, d > 0 && v + d > b ? (b - v) / d : d < 0 && v + d < a ? (a - v) / d : 1); }
-/** El botón que el mouse arrastra en lugar de la cámara: Mirar libre o, si se eligió, el disparo. */
+/** El botón que el mouse arrastra en lugar de la cámara: solo Mirar libre. El disparo va con su propio dedo, como en QtScrcpy:
+ *  si lo arrastrara el mouse, al llegar al borde la cámara se quedaría clavada hasta soltarlo. */
 static Control *arrastrado(Nucleo *n) {
   for (int i = 0; i < n->nc; i++) {
     Control *c = &n->c[i];
-    if (c->pulsado && (c->tipo == T_LIBRE || (n->c[n->mira].arrastre && c->tipo == T_TOQUE && c->tecla >= 0 && !strcmp(n->tecla[c->tecla], "Mouse0")))) return c;
+    if (c->pulsado && c->tipo == T_LIBRE) return c;
   }
   return NULL;
 }
-static int botonAbajo(const Nucleo *n) { for (int i = 0; i < n->nc; i++) if (n->c[i].pulsado) return 1; return 0; }
 static int puedeEnviar(const Nucleo *n) { return n->apuntando && (n->pendX || n->pendY) && n->estado != 3; }
 
 static void enviar(Nucleo *n, double t) {
@@ -155,32 +154,29 @@ static void enviar(Nucleo *n, double t) {
   Control *m = &n->c[n->mira], *a = arrastrado(n);
   double kx = 100 / MIRA_CUENTAS * m->sx / 50, ky = 100 / MIRA_CUENTAS * n->proporcion * m->sy / 50 * (m->invertir ? -1 : 1);
   if (a) {
-    a->fx = entre(a->fx + n->pendX * kx, 2, 98); a->fy = entre(a->fy + n->pendY * ky, 4, 96);
+    double lx = LEJOS / n->ancho * 100, ly = lx * n->proporcion; // tampoco tiene borde
+    a->fx = entre(a->fx + n->pendX * kx, -lx, lx); a->fy = entre(a->fy + n->pendY * ky, -ly, ly);
     n->pendX = n->pendY = 0; n->ultimoEnvio = t; n->envios++;
     tocar(n, MOVER, a->id, a->fx, a->fy);
     return;
   }
   if (!puedeEnviar(n)) return;
-  if (n->estado == 0) apoyarMira(n);
-  n->ultimoEnvio = t; n->envios++;
-  double dx = n->pendX * kx, dy = n->pendY * ky, f = fmin(cabe(n->px, dx, X0, X1), cabe(n->py, dy, Y0, Y1));
-  n->px = entre(n->px + dx * f, X0, X1); n->py = entre(n->py + dy * f, Y0, Y1);
-  if (f > 0) tocar(n, MOVER, dedo(n), n->px, n->py);
-  if (f >= 1) { n->pendX = n->pendY = 0; return; }
-  n->pendX *= 1 - f; n->pendY *= 1 - f; // lo que falta sale al apoyarse de nuevo
+  double dx = n->pendX * kx, dy = n->pendY * ky;
+  if (n->estado == 0) apoyarMira(n, dx, dy);
+  n->ultimoEnvio = t; n->envios++; n->pendX = n->pendY = 0;
+  n->px += dx; n->py += dy;
+  tocar(n, MOVER, dedo(n), n->px, n->py);
+  if (fabs(n->px) * n->ancho < LEJOS * 100 && fabs(n->py) * n->ancho / n->proporcion < LEJOS * 100) return;
   n->bordes++; soltarMira(n); n->estado = 3; n->espera = t + cuadro(n);
 }
-/** Hora a la que hay que recoger el dedo si el mouse sigue quieto. Disparando no: levantarlo podría cortar la ráfaga. */
-static double quieto(const Nucleo *n) { return n->estado != 2 || n->pendX || n->pendY || botonAbajo(n) ? NUNCA : n->ultimoMovimiento + REPOSO_MS; }
 static void miraTiempo(Nucleo *n, double t) {
   if (n->mira < 0 || !n->apuntando) return;
-  if (n->estado == 3 && n->espera <= t) apoyarMira(n);
+  if (n->estado == 3 && n->espera <= t) n->estado = 0; // se apoya con el siguiente movimiento
   if (puedeEnviar(n) && t - n->ultimoEnvio >= n->intervalo) enviar(n, t);
-  if (t >= quieto(n)) soltarMira(n);
 }
 void nu_mouse(Nucleo *n, double dx, double dy, double t) {
   if (n->mira < 0 || !n->apuntando || (!dx && !dy)) return;
-  n->pendX += dx; n->pendY += dy; n->ultimoMovimiento = t;
+  n->pendX += dx; n->pendY += dy;
   if (t - n->ultimoEnvio >= n->intervalo) enviar(n, t);
 }
 
@@ -211,7 +207,7 @@ void nu_apuntar(Nucleo *n, int si, double t) {
     for (int i = 0; i < 5; i++) nu_tecla(n, M[i], 0, t);
     return;
   }
-  n->pendX = n->pendY = 0; n->ultimoEnvio = -NUNCA; n->ultimoMovimiento = t;
+  n->pendX = n->pendY = 0; n->ultimoEnvio = -NUNCA;
   if (n->mira < 0) return;
   n->apuntando = 1;
 }
@@ -239,7 +235,6 @@ double nu_avanzar(Nucleo *n, double t) {
   if (n->mira >= 0 && n->apuntando) {
     if (n->estado == 3) sig = fmin(sig, n->espera);
     if (puedeEnviar(n)) sig = fmin(sig, n->ultimoEnvio + n->intervalo);
-    sig = fmin(sig, quieto(n));
   }
   return sig >= NUNCA ? -1 : fmax(0, sig - t);
 }

@@ -178,8 +178,8 @@ test('adb directo: habla con su servidor sin lanzar programas', async () => {
 
 test('controles nuevos: se guardan completos y con límites', () => {
   const { sanear } = require('../electron/ajustes');
-  const t = sanear({ perfiles: [{ nombre: 'A', teclas: [{ tipo: 'deslizar', x: 50, y: 50, radio: 99, derecha: 'KeyK', arriba: '<x>' }, { tipo: 'zoom', x: 10, y: 10, acercar: 'KeyO' }, { tipo: 'repetido', x: 1, y: 1, tecla: 'KeyT', veces: 500 }, { tipo: 'libre', x: 1, y: 1, tecla: 'KeyV' }, { tipo: 'mira', x: 60, y: 40, arrastre: true }, { tipo: 'raro', x: 1, y: 1 }] }] }).perfiles[0].teclas;
-  assert.equal(t.length, 5); assert.deepEqual([t[0].radio, t[0].derecha, t[0].arriba], [40, 'KeyK', '']); assert.deepEqual([t[1].radio, t[1].alejar], [14, '']); assert.equal(t[2].veces, 20); assert.equal(t[3].tecla, 'KeyV'); assert.equal(t[4].arrastre, true);
+  const t = sanear({ perfiles: [{ nombre: 'A', teclas: [{ tipo: 'deslizar', x: 50, y: 50, radio: 99, derecha: 'KeyK', arriba: '<x>' }, { tipo: 'zoom', x: 10, y: 10, acercar: 'KeyO' }, { tipo: 'repetido', x: 1, y: 1, tecla: 'KeyT', veces: 500 }, { tipo: 'libre', x: 1, y: 1, tecla: 'KeyV' }, { tipo: 'mira', x: 60, y: 40, invertir: true, arrastre: true }, { tipo: 'raro', x: 1, y: 1 }] }] }).perfiles[0].teclas;
+  assert.equal(t.length, 5); assert.deepEqual([t[0].radio, t[0].derecha, t[0].arriba], [40, 'KeyK', '']); assert.deepEqual([t[1].radio, t[1].alejar], [14, '']); assert.equal(t[2].veces, 20); assert.equal(t[3].tecla, 'KeyV'); assert.equal(t[4].invertir, true); assert.ok(!('arrastre' in t[4]), 'el disparo no arrastra la cámara');
 });
 
 test('quien usaba un modo de antes pasa al mismo, ya nítido; lo hecho a mano no se toca', () => {

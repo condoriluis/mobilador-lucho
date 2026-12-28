@@ -8,7 +8,7 @@
 //   ventana H             solo atiende el teclado y el mouse mientras esa ventana esté delante (0: siempre)
 //   pantalla AN AL        tamaño del celular en su giro actual
 //   perfil PROP FPS HZ, después una línea «c …» por control y al final «fin»
-//   c TIPO ID X Y RADIO SX SY VECES PAUSA INVERTIR ARRASTRE REPETIR SECUENCIA TECLA ARRIBA ABAJO IZQ DER ACERCAR ALEJAR [X Y]…
+//   c TIPO ID X Y RADIO SX SY VECES PAUSA INVERTIR REPETIR SECUENCIA TECLA ARRIBA ABAJO IZQ DER ACERCAR ALEJAR [X Y]…
 //   reservadas T1 T2 …    teclas que son atajos de la app: nunca llegan al juego
 //   juego 0|1             empieza o deja de atender el teclado y el mouse
 //   mira 0|1 · fps N · soltar · medidas · salir
@@ -170,7 +170,7 @@ static void orden(char *linea) {
   else if (!strcmp(o, "pulso")) { char *t = strtok_r(NULL, " ", &s); if (t) pulso(t); }
   else if (!strcmp(o, "mira")) { apuntaba = entero(&s); if (!cargando) nu_apuntar(&N, apuntaba, ahora()); }
   else if (!strcmp(o, "fps")) { double f = numero(&s, 60); if (f > 0) N.fps = f; }
-  else if (!strcmp(o, "pantalla")) { int a = entero(&s), b = entero(&s); if (a > 0 && b > 0 && a < 65536 && b < 65536 && (a != ancho || b != alto)) { soltarTodo(); ancho = a; alto = b; } }
+  else if (!strcmp(o, "pantalla")) { int a = entero(&s), b = entero(&s); if (a > 0 && b > 0 && a < 65536 && b < 65536 && (a != ancho || b != alto)) { soltarTodo(); ancho = a; alto = b; } N.ancho = ancho; }
   else if (!strcmp(o, "reservadas")) { char *t; nReservadas = 0; while ((t = strtok_r(NULL, " ", &s)) && nReservadas < 24) if (strlen(t) < LARGO_TECLA) strcpy(reservadas[nReservadas++], t); }
   else if (!strcmp(o, "perfil")) {
     if (!cargando) apuntaba = N.apuntando; // cambiar un ajuste no saca de la mira
@@ -181,7 +181,7 @@ static void orden(char *linea) {
     if (!c) return;
     c->x = numero(&s, 50); c->y = numero(&s, 50); c->radio = numero(&s, 10); c->sx = numero(&s, 50); c->sy = numero(&s, 50);
     c->veces = fmin(30, fmax(1, numero(&s, 8))); c->pausa = fmax(1, numero(&s, 80));
-    c->invertir = entero(&s); c->arrastre = entero(&s); c->repetir = entero(&s); c->secuencia = entero(&s);
+    c->invertir = entero(&s); c->repetir = entero(&s); c->secuencia = entero(&s);
     int *t[] = { &c->tecla, &c->lado[0], &c->lado[1], &c->lado[2], &c->lado[3], &c->acercar, &c->alejar };
     for (int i = 0; i < 7; i++) *t[i] = nu_indice(&N, strtok_r(NULL, " ", &s));
     c->punto[0][0] = c->x; c->punto[0][1] = c->y;

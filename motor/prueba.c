@@ -8,13 +8,14 @@ typedef struct { int a, id; double x, y, t; } Toque;
 static Toque T[100000]; static int nT, mal; static double reloj;
 static struct { int abajo; double x, y; } D[4000];
 static Nucleo N;
-static double girado[2]; // lo que vería el juego: la suma de lo que se arrastra cada dedo de la cámara
+static int apoyosCamara; static double girado[2]; // lo que vería el juego: la suma de lo que se arrastra cada dedo de la cámara
 static void ver(const char *que, int bien) { if (!bien) mal++; printf("%s %s\n", bien ? "ok   " : "FALLA", que); }
 static void salida(void *d, int a, int id, double x, double y) {
   (void)d;
   if ((a == APOYAR) == D[id].abajo) { printf("FALLA orden de los dedos: %d en %d\n", a, id); mal++; }
+  if (a == APOYAR && id / 40 == 1) { apoyosCamara++; girado[0] -= 66 - x; girado[1] -= 45 - y; } // el arranque lo ignora el juego
   if (a == MOVER && id / 40 == 1) { girado[0] += x - D[id].x; girado[1] += y - D[id].y; }
-  if (x < 0 || x > 100 || y < 0 || y > 100) { printf("FALLA fuera de la pantalla\n"); mal++; }
+  if (id / 40 != 1 && (x < 0 || x > 100 || y < 0 || y > 100)) { printf("FALLA fuera de la pantalla\n"); mal++; }
   D[id].abajo = a != LEVANTAR; D[id].x = x; D[id].y = y;
   if (nT < 100000) T[nT++] = (Toque){ a, id, x, y, reloj };
 }
@@ -25,7 +26,7 @@ static void hasta(double t) { // avanza como el programa: de aviso en aviso
 }
 static Control *nuevo(int tipo, double x, double y, const char *tecla) { Control *c = nu_nuevo(&N, tipo, (N.nc + 1) * 40); c->x = c->punto[0][0] = x; c->y = c->punto[0][1] = y; c->tecla = nu_indice(&N, tecla); return c; }
 static void preparar(void) {
-  reloj = 1000; nT = 0; memset(D, 0, sizeof D); girado[0] = girado[1] = 0;
+  reloj = 1000; nT = 0; memset(D, 0, sizeof D); girado[0] = girado[1] = apoyosCamara = 0;
   nu_iniciar(&N, salida, NULL);
   nuevo(T_MIRA, 66, 45, NULL); nuevo(T_TOQUE, 80, 70, "Mouse0");
   Control *p = nuevo(T_PALANCA, 15, 70, NULL); p->radio = 11; const char *L[] = { "KeyW", "KeyS", "KeyA", "KeyD" }; for (int i = 0; i < 4; i++) p->lado[i] = nu_indice(&N, L[i]);
@@ -47,16 +48,30 @@ int main(void) {
       if (apoyados() > maximo) maximo = apoyados();
     }
     tecla("Mouse0", 0); hasta(reloj + 100);
-    snprintf(texto, sizeof texto, "cámara a %d Hz: el giro es exacto (%d recolocaciones)", hz, N.bordes);
-    ver(texto, N.bordes > 10 && fabs(girado[0] - sx / 10) < 1e-6 && fabs(girado[1] - sy / 10 * N.proporcion) < 1e-6);
-    hasta(reloj + 1200); snprintf(texto, sizeof texto, "cámara a %d Hz: al parar no quedan dedos de más", hz); ver(texto, apoyados() == 0 && maximo <= 4);
+    snprintf(texto, sizeof texto, "cámara a %d Hz: el giro es exacto y sin levantar el dedo", hz);
+    ver(texto, apoyosCamara == 1 && fabs(girado[0] - sx / 10) < 1e-6 && fabs(girado[1] - sy / 10 * N.proporcion) < 1e-6);
+    hasta(reloj + 1200); snprintf(texto, sizeof texto, "cámara a %d Hz: al parar sigue apoyada, y solo ella", hz); ver(texto, apoyados() == 1 && D[40 + N.otro].abajo && maximo <= 4);
     nu_soltar(&N); ver("soltar levanta todo", apoyados() == 0);
   }
   preparar(); nu_apuntar(&N, 1, reloj);
   for (int i = 0; i < 400; i++) { hasta(reloj + 1); nu_mouse(&N, 1, 0, reloj); } hasta(reloj + 50);
   int m = 0; double igual = 99; for (int i = 2; i < nT; i++) if (T[i].a == MOVER && T[i - 1].a == MOVER) { m++; igual = fmin(igual, T[i].t - T[i - 1].t); }
   ver("a mano constante, un envío cada 4 ms", m >= 90 && m <= 110 && igual > 3.9);
-  ver("siempre se apoya en el mismo punto", T[0].a == APOYAR && T[0].x == 66 && T[0].y == 45);
+
+  // Disparando sin soltar, la cámara no se frena en ningún eje y el dedo del disparo no se mueve de su sitio.
+  preparar(); nu_apuntar(&N, 1, reloj); tecla("Mouse0", 1);
+  for (int i = 0; i < 1000; i++) { hasta(reloj + 2); nu_mouse(&N, 2, 1, reloj); } hasta(reloj + 60);
+  ver("disparando 2 segundos: la cámara recibe todo el giro", fabs(girado[0] - 200) < 1e-6 && fabs(girado[1] - 100 * N.proporcion) < 1e-6);
+  ver("disparando: el disparo sigue apoyado en su sitio", D[80].abajo && D[80].x == 80 && D[80].y == 70); tecla("Mouse0", 0);
+  // Agachado y quieto un buen rato, y después disparo con correcciones pequeñas: cuenta desde la primera.
+  preparar(); nu_apuntar(&N, 1, reloj); nu_mouse(&N, 30, 0, reloj); hasta(reloj + 5000); tecla("Mouse0", 1); double g0 = girado[0]; int c0 = nT;
+  nu_mouse(&N, 1, 0, reloj); hasta(reloj + 20);
+  ver("tras 5 segundos quieto y disparando, la primera cuenta ya mueve la cámara", apoyosCamara == 1 && nT == c0 + 1 && T[c0].a == MOVER && fabs(girado[0] - g0 - .1) < 1e-9);
+  // El primer apoyo va por detrás de su sitio y cruza el arranque en el mismo instante.
+  preparar(); nu_apuntar(&N, 1, reloj); nu_mouse(&N, 1, 0, reloj); ver("el primer movimiento cruza el arranque", nT == 2 && T[0].a == APOYAR && T[1].a == MOVER && T[0].t == T[1].t && (T[1].x - T[0].x) * 19.2 > 12);
+  // Muchas pantallas hacia un lado: se recoloca, no se pierde nada y las coordenadas caben en 16 bits.
+  preparar(); nu_apuntar(&N, 1, reloj); double lejos = 0; for (int i = 0; i < 20000; i++) { hasta(reloj + 1); nu_mouse(&N, 10, 0, reloj); lejos = fmax(lejos, fabs(N.px)); } hasta(reloj + 100);
+  ver("200 pantallas hacia un lado: exacto y dentro de 16 bits", N.bordes > 10 && N.bordes < 20 && fabs(girado[0] - 20000) < 1e-6 && lejos * 19.2 < 32767);
 
   preparar(); tecla("KeyW", 1);
   ver("palanca: primero se apoya en el centro", nT == 1 && T[0].a == APOYAR && T[0].x == 15 && T[0].y == 70);

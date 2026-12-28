@@ -16,7 +16,7 @@ function lineasDePerfil(d) {
   const l = [`pantalla ${ancho} ${alto}`, `reservadas ${[...d.atajos, ...(mira ? [d.perfil.cursor] : [])].map(t).filter((x) => x !== '-').join(' ')}`,
     `perfil ${ancho / alto} 0 ${n(d.envio) || 125}`];
   teclas.forEach((k, i) => l.push(['c', TIPOS.indexOf(k.tipo), (i + 1) * DEDOS_POR_BOTON, n(k.x), n(k.y), n(k.radio), n(k.sx), n(k.sy), n(k.veces) || 8, n(k.pausa) || 80,
-    +!!k.invertir, +!!k.arrastre, +!!k.repetir, +(k.modo === 'secuencia'), ...['tecla', 'arriba', 'abajo', 'izquierda', 'derecha', 'acercar', 'alejar'].map((c) => t(k[c])),
+    +!!k.invertir, +!!k.repetir, +(k.modo === 'secuencia'), ...['tecla', 'arriba', 'abajo', 'izquierda', 'derecha', 'acercar', 'alejar'].map((c) => t(k[c])),
     ...(k.puntos || []).flatMap((p) => [n(p.x), n(p.y)])].join(' ')));
   return [...l, 'fin'];
 }

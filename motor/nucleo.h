@@ -11,7 +11,7 @@ enum { MAX_CONTROLES = 2000, MAX_PUNTOS = 31, MAX_TECLAS = 512, LARGO_TECLA = 25
 typedef struct {
   int tipo, id, np;
   double x, y, radio, sx, sy, veces, pausa;
-  int invertir, arrastre, repetir, secuencia;
+  int invertir, repetir, secuencia;
   int tecla, lado[4], acercar, alejar;          // índices de tecla; -1 si no tiene. lado: arriba, abajo, izquierda, derecha
   double punto[MAX_PUNTOS][2];                  // el 0 es el propio control
   // --- estado
@@ -23,13 +23,13 @@ typedef void (*Salida)(void *dato, int accion, int id, double x, double y);
 
 typedef struct {
   Salida salida; void *dato;
-  double proporcion, fps, intervalo;            // ancho/alto; FPS del juego; ms entre envíos de la cámara
+  double proporcion, ancho, fps, intervalo;     // ancho/alto; píxeles de ancho; FPS del juego; ms entre envíos de la cámara
   Control c[MAX_CONTROLES]; int nc, mira;
   char tecla[MAX_TECLAS][LARGO_TECLA]; int nt;
   int abajo[MAX_TECLAS]; double soltarEn[MAX_TECLAS]; int contador;
   // --- cámara
   int apuntando, estado, otro;
-  double pendX, pendY, ultimoEnvio, ultimoMovimiento, espera, px, py;
+  double pendX, pendY, ultimoEnvio, espera, px, py;
   int bordes, envios;
 } Nucleo;
 
