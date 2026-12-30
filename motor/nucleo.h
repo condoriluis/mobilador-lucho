@@ -16,6 +16,7 @@ typedef struct {
   double punto[MAX_PUNTOS][2];                  // el 0 es el propio control
   // --- estado
   int pulsado, fase, paso, dx, dy, abre, apoyados;
+  int otra, odx, ody, oabre; double desde;       // pulsada de nuevo a mitad de un gesto: se hace al acabar; cuándo se pulsó
   double cuando, salida, fx, fy, ox, oy, px, py;
 } Control;
 

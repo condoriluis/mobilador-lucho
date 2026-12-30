@@ -1,5 +1,5 @@
 'use strict';
-// Editor de teclas. Lo usan el panel (sobre una captura) y la capa del juego (en vivo, sobre el juego).
+// Editor de teclas. Va en la capa del juego: se edita en vivo, sobre la partida.
 // No guarda nada por su cuenta: lee el perfil con `leer()` y entrega cada cambio completo con `escribir(perfil)`.
 //
 // Se usa como en otros emuladores: doble clic en el mapa pone un botón y espera su tecla; un clic en un botón cambia su
@@ -205,6 +205,7 @@ class EditorTeclas {
     }
     const foco = document.activeElement && this.panel.contains(document.activeElement) ? document.activeElement.id : '';
     this.panel.innerHTML = this.htmlPanel(p);
+    pintarRangos(this.panel);
     if (foco && document.getElementById(foco)) document.getElementById(foco).focus();
     this.alPintar();
   }

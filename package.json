@@ -1,6 +1,6 @@
 {
   "name": "mobilador-usb",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "Mobilador USB: juega en tu PC los juegos de tu celular Android, con teclado y mouse.",
   "author": "luchodev",
   "private": true,
@@ -14,6 +14,7 @@
     "test": "node --test test/*.test.js",
     "scrcpy": "node scripts/descargar-scrcpy.mjs",
     "motor": "node scripts/compilar-motor.mjs",
+    "receptor": "node scripts/compilar-receptor.mjs",
     "instalador": "node scripts/instalador.mjs"
   },
   "devDependencies": {
@@ -41,6 +42,10 @@
       {
         "from": "vendor/motor",
         "to": "motor"
+      },
+      {
+        "from": "vendor/receptor",
+        "to": "receptor"
       },
       {
         "from": "AVISOS.md",

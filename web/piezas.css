@@ -1,5 +1,6 @@
 /* Piezas comunes del panel y de la capa del juego. Solo modo oscuro; grafito azulado y un único acento, que se elige en Ajustes. */
-:root { color-scheme: dark; --fondo: #0c0f14; --lado: #10141b; --tarjeta: #151a23; --linea: #232a36; --borde: #36404f; --boton: #1d2430; --tinta: #eef1f5; --suave: #9aa5b4; --acento: #3cc4e8; --acento-fondo: #1f2532; --alerta: #e8c964; }
+@font-face { font-family: Saira; src: url(letra/saira.woff2) format('woff2'); font-weight: 100 900; font-stretch: 50% 125%; font-display: block; }
+:root { color-scheme: dark; --letra: Saira, "Segoe UI", system-ui, sans-serif; --freno: cubic-bezier(.2, .8, .2, 1); --fondo: #0c0f14; --lado: #10141b; --tarjeta: #151a23; --linea: #232a36; --borde: #36404f; --boton: #1d2430; --tinta: #eef1f5; --suave: #9aa5b4; --acento: #3cc4e8; --acento-fondo: #1f2532; --alerta: #e8c964; }
 :root[data-color=violeta] { --acento: #a48bff; }
 :root[data-color=rojo] { --acento: #ff6474; }
 :root[data-color=verde] { --acento: #4fd68c; }
@@ -14,21 +15,27 @@ button:disabled { cursor: default; opacity: .55; }
 .nombre { font-weight: 600; }
 .ayuda { color: var(--suave); font-size: 15px; }
 .alerta { color: var(--alerta); }
-.boton { min-height: 44px; padding: 0 14px; border: 1px solid var(--borde); border-radius: 8px; background: var(--boton); font-weight: 600; }
+.boton { min-height: 44px; padding: 0 14px; border: 1px solid var(--borde); border-radius: 4px; background: var(--boton); font-weight: 600; }
+.boton:hover:not(:disabled) { border-color: var(--acento); }
 .boton[aria-pressed=true] { border-color: var(--acento); background: var(--acento-fondo); }
-.enlace { border: 0; background: none; padding: 0; color: var(--acento); text-decoration: underline; font-size: inherit; }
-.seg { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 10px; background: var(--fondo); }
-.seg button { min-height: 40px; padding: 0 13px; border: 0; border-radius: 7px; background: transparent; color: #c9ced3; font-size: 15px; font-weight: 600; }
+.enlace { border: 0; background: none; padding: 0; color: var(--acento); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; font-size: inherit; font-weight: 500; }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 6px; background: var(--fondo); }
+.seg button { min-height: 40px; padding: 0 13px; border: 0; border-radius: 9px 0; corner-shape: bevel; background: transparent; color: #c9ced3; font-size: 15px; font-weight: 600; }
 .seg button[aria-pressed=true] { background: var(--acento); color: var(--fondo); }
 .sw { flex: none; width: 60px; height: 44px; padding: 9px 7px; border: 0; background: transparent; }
-.sw span { display: block; height: 26px; border-radius: 13px; background: #4b5259; position: relative; }
-.sw span::after { content: ""; position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--tinta); }
+.sw span { display: block; height: 26px; border-radius: 9px 0; corner-shape: bevel; background: #4b5259; position: relative; }
+.sw span::after { content: ""; position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 6px 0; corner-shape: bevel; background: var(--tinta); }
 .sw[aria-checked=true] span { background: var(--acento); }
 .sw[aria-checked=true] span::after { left: 24px; background: var(--fondo); }
 .rango { display: flex; align-items: center; gap: 14px; flex: 0 1 340px; min-width: 220px; }
-.rango input { flex: 1; height: 44px; accent-color: var(--acento); }
+.rango input { flex: 1; height: 44px; margin: 0; appearance: none; background: none; cursor: pointer; }
+.rango input::-webkit-slider-runnable-track { height: 6px; background: linear-gradient(90deg, var(--acento) var(--v, 0%), var(--borde) 0); }
+.rango input::-webkit-slider-thumb { appearance: none; width: 12px; height: 20px; margin-top: -7px; background: var(--tinta); transform: skewX(-18deg); }
+.rango input:hover::-webkit-slider-thumb { background: #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 45%, transparent); }
 .rango output { flex: none; min-width: 74px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-input[type=text], select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #6d757d; border-radius: 8px; background: var(--fondo); }
+input[type=text], select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #6d757d; border-radius: 4px; background: var(--fondo); }
+select { appearance: none; padding-right: 30px; background: var(--fondo) url(flecha.svg) no-repeat right 8px center / 16px; text-overflow: ellipsis; cursor: pointer; }
+select:hover { border-color: var(--acento); }
 label { display: block; margin-bottom: 6px; font-weight: 600; }
 
 .ficha { position: absolute; transform: translate(-50%, -50%); min-width: 28px; height: 28px; padding: 0 6px; border: 1.500px solid #9aa2a9; border-radius: 14px; background: rgba(12, 15, 20, .82); color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: grab; touch-action: none; user-select: none; }
@@ -61,10 +68,10 @@ label { display: block; margin-bottom: 6px; font-weight: 600; }
 .insignia svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* Los controles que se pueden poner. */
-.paleta, #paleta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-:is(.paleta, #paleta) button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 9px 2px 7px; border: 1px solid var(--linea); border-radius: 8px; background: var(--boton); font-size: 12px; font-weight: 600; line-height: 1.2; }
-:is(.paleta, #paleta) button:hover { border-color: var(--acento); }
-:is(.paleta, #paleta) svg { width: 24px; height: 24px; fill: none; stroke: var(--acento); stroke-width: 1.400; stroke-linecap: round; stroke-linejoin: round; }
+#paleta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#paleta button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 9px 2px 7px; border: 1px solid var(--linea); border-radius: 10px 0; corner-shape: bevel; background: var(--boton); font-size: 12px; font-weight: 600; line-height: 1.2; }
+#paleta button:hover { border-color: var(--acento); }
+#paleta svg { width: 24px; height: 24px; fill: none; stroke: var(--acento); stroke-width: 1.400; stroke-linecap: round; stroke-linejoin: round; }
 .lados { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .lados .capta { padding: 0 8px; font-size: 13px; }
 .ficha[aria-pressed=true] { border-color: var(--acento); box-shadow: 0 0 0 2px color-mix(in srgb, var(--acento) 35%, transparent); z-index: 1; }
@@ -78,18 +85,17 @@ label { display: block; margin-bottom: 6px; font-weight: 600; }
 .editor { display: flex; flex-direction: column; gap: 14px; }
 .editor label { margin-bottom: -8px; }
 .editor .rango { flex: none; min-width: 0; }
-@media (prefers-reduced-motion: no-preference) { .sw span::after { transition: left .12s; } }
 /* La × que quita el botón elegido, pegada a su esquina, y el botón que espera su tecla. */
-.quitar { position: absolute; z-index: 3; width: 24px; height: 24px; margin: -30px 0 0 14px; padding: 0; border: 1px solid var(--borde); border-radius: 50%; background: var(--lado); color: var(--tinta); font: 700 15px/1 "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+.quitar { position: absolute; z-index: 3; width: 24px; height: 24px; margin: -30px 0 0 14px; padding: 0; border: 1px solid var(--borde); border-radius: 50%; background: var(--lado); color: var(--tinta); font: 700 15px/1 var(--letra); cursor: pointer; }
 .quitar.de-mira { margin: -36px 0 0 60px; }
 .quitar:hover { border-color: var(--acento); background: var(--acento-fondo); }
 .ficha.esperando { border-color: var(--acento); background: var(--acento); color: var(--fondo); }
 /* Al editar, teclas claras sobre el juego oscurecido: se leen de un vistazo. */
-:is(.editando #video, .escena) .ficha:not(.palanca, .deslizar, .zoom, .mira, .esperando) { border-color: transparent; background: var(--tinta); color: var(--fondo); }
-:is(.editando #video, .escena) .pieza:not(.esperando) { background: var(--tinta); color: var(--fondo); }
-:is(.editando #video, .escena) .ficha:is(.palanca, .deslizar, .zoom) { border: 2px solid var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); }
-:is(.editando #video, .escena) .ficha.punto { background: var(--acento); }
-:is(.editando #video, .escena) .ficha.mira { background: none; }
-:is(.editando #video, .escena) .eje em { text-shadow: 0 0 3px #000, 0 0 3px #000; }
-:is(.editando #video, .escena) .ficha[aria-pressed=true]:not(.mira) { box-shadow: 0 0 0 3px var(--acento); }
-:is(.editando #video, .escena) .pieza[data-campo]:hover:not(.esperando) { background: #fff; }
+.editando #video .ficha:not(.palanca, .deslizar, .zoom, .mira, .esperando) { border-color: transparent; background: var(--tinta); color: var(--fondo); }
+.editando #video .pieza:not(.esperando) { background: var(--tinta); color: var(--fondo); }
+.editando #video .ficha:is(.palanca, .deslizar, .zoom) { border: 2px solid var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); }
+.editando #video .ficha.punto { background: var(--acento); }
+.editando #video .ficha.mira { background: none; }
+.editando #video .eje em { text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.editando #video .ficha[aria-pressed=true]:not(.mira) { box-shadow: 0 0 0 3px var(--acento); }
+.editando #video .pieza[data-campo]:hover:not(.esperando) { background: #fff; }

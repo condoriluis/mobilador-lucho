@@ -1,13 +1,15 @@
 'use strict';
 // Prueba del motor nativo en un Windows de verdad: se pulsa y se mueve con las funciones de Windows y se mide lo que sale.
 //   npm run motor && node test/windows/motor.cjs
+// Se hace dos veces: como con el receptor propio (saluda con un 3) y como con el de scrcpy, que es el de reserva.
 const net = require('node:net'), path = require('node:path');
 const { spawn } = require('node:child_process');
 const EXE = path.join(__dirname, '..', '..', 'vendor', 'motor', 'motor.exe');
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+const DE_SCRCPY = process.argv[2] === 'scrcpy', SALUDO = DE_SCRCPY ? 0 : 3, FINO = DE_SCRCPY ? 1 : 256, CAMARA = 3;
 let mal = 0;
 const ver = (que, bien, dato = '') => { if (!bien) mal++; console.log(bien ? 'ok   ' : 'FALLA', que, dato); };
-setTimeout(() => { console.error('FALLO: demasiado tiempo'); process.exit(1); }, 90000).unref();
+setTimeout(() => { console.error('FALLO: demasiado tiempo'); process.exit(1); }, 150000).unref();
 
 // Mueve el mouse desde otro proceso, a un ritmo dado, o pulsa teclas por su sitio en el teclado (scan code).
 const otro = (codigo) => new Promise((ok) => spawn(process.execPath, ['-e', `const u=require(${JSON.stringify(require.resolve('koffi'))}).load('user32.dll');${codigo}`], { stdio: 'inherit' }).on('exit', ok));
@@ -17,13 +19,14 @@ const teclas = (lista) => otro(`const f=u.func('void keybd_event(uint8_t v,uint8
 
 (async () => {
   let b = Buffer.alloc(0), horas = [], medidas = null, dicho = '';
-  const servidor = net.createServer((s) => { s.setNoDelay(true); s.write(Buffer.from([0])); s.on('data', (d) => { b = Buffer.concat([b, d]); horas.push(performance.now()); }); s.on('error', () => {}); });
+  const servidor = net.createServer((s) => { s.setNoDelay(true); s.write(Buffer.from([SALUDO])); s.on('data', (d) => { b = Buffer.concat([b, d]); horas.push(performance.now()); }); s.on('error', () => {}); });
   await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
   const p = spawn(EXE, [String(servidor.address().port)]);
   p.stdout.on('data', (d) => { dicho += d; const m = [...dicho.matchAll(/medidas (\{.*\})/g)].at(-1); if (m) medidas = JSON.parse(m[1]); });
   const orden = (...l) => p.stdin.write(l.join('\n') + '\n');
-  const toques = () => { const r = []; for (let i = 0; i + 32 <= b.length; i += 32) r.push({ a: b[i + 1], id: Number(b.readBigUInt64BE(i + 2)), x: b.readInt32BE(i + 10), y: b.readInt32BE(i + 14) }); return r; };
+  const toques = () => { const r = []; for (let i = 0; i + 32 <= b.length; i += 32) r.push({ a: b[i + 1] === CAMARA ? 2 : b[i + 1], id: Number(b.readBigUInt64BE(i + 2)), x: b.readInt32BE(i + 10) / FINO, y: b.readInt32BE(i + 14) / FINO }); return r; };
   const perfil = (hz) => orden('pantalla 2400 1080', 'reservadas F1', `perfil 2.2222 60 ${hz}`, 'c 7 40 50 50 10 50 50 8 80 0 0 0 - - - - - - -', 'c 4 80 15 70 11 0 0 8 80 0 0 0 - KeyW KeyS KeyA KeyD - -', 'c 0 120 30 30 10 0 0 8 80 0 0 0 F1 - - - - - -', 'c 0 160 40 30 10 0 0 8 80 0 0 0 Space - - - - - -', 'c 0 200 50 30 10 0 0 8 80 0 0 0 Mouse3 - - - - - -', 'c 0 240 60 30 10 0 0 8 80 0 0 0 Mouse4 - - - - - -', 'c 0 280 70 30 10 0 0 8 80 0 0 0 Mouse1 - - - - - -', 'fin');
+  console.log(`\n== ${DE_SCRCPY ? 'con el receptor de scrcpy' : 'con el receptor propio'}`);
   console.log('nota  Windows', require('node:os').release(), require('node:os').version());
   await esperar(600); ver('conecta', dicho.includes('listo'), dicho.trim());
   perfil(250); orden('ventana 0', 'juego 1'); await esperar(200);
@@ -69,5 +72,6 @@ const teclas = (lista) => otro(`const f=u.func('void keybd_event(uint8_t v,uint8
   orden('juego 1', 'mira 1', 'tecla Space 1'); await esperar(100); const fin = new Promise((r) => p.on('exit', r)); p.stdin.end(); await fin; await esperar(50);
   const abiertos = new Set(); for (const q of toques()) if (q.a === 1) abiertos.delete(q.id); else abiertos.add(q.id);
   ver('si la app se cierra, levanta los dedos', abiertos.size === 0 && toques().some((q) => q.id === 160));
+  if (!DE_SCRCPY) mal += await new Promise((r) => spawn(process.execPath, [__filename, 'scrcpy'], { stdio: 'inherit' }).on('exit', r));
   process.exit(mal ? 1 : 0);
 })().catch((e) => { console.error('FALLO', e); process.exit(1); });

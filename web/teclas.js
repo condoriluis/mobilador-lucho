@@ -16,3 +16,9 @@ const TECLA_VALIDA = /^[A-Za-z0-9]{1,24}$/;
 // Teclas que sirven para un atajo que funciona desde cualquier ventana (no se usan para escribir).
 const TECLA_GLOBAL = /^(F([1-9]|1[0-9]|2[0-4])|Insert|Home|End|PageUp|PageDown)$/;
 const MOD_SCRCPY = { 'lalt,lsuper': 'Alt izq. o Windows', lalt: 'Alt izq.', lctrl: 'Ctrl izq.', ralt: 'Alt der.', rctrl: 'Ctrl der.', rsuper: 'Windows der.' };
+/** Pinta el tramo recorrido de cada barra. Va en su estilo porque la página no admite estilos escritos en el HTML. */
+function pintarRangos(sitio) {
+  const barras = sitio.matches('input[type=range]') ? [sitio] : sitio.querySelectorAll('input[type=range]');
+  for (const r of barras) r.style.setProperty('--v', `${((r.value - r.min) / (r.max - r.min)) * 100}%`);
+}
+document.addEventListener('input', (e) => { if (e.target.type === 'range') pintarRangos(e.target); });

@@ -12,7 +12,7 @@ nada en el celular.
 
 - **Teclas y mouse a tu gusto.** Caminar, apuntar, disparar, mirar libre, deslizar, zoom y macros.
 - **Cámara fluida.** Un motor propio lee el mouse completo y lo convierte en toques.
-- **Edición durante el juego.** Pulsa F2, arrastra un control a su sitio y elige su tecla.
+- **Edición sobre el juego en vivo.** Pulsa F2, arrastra un control a su sitio y elige su tecla.
 - **Sensibilidad X e Y por separado**, y un perfil de teclas para cada juego.
 - **FPS, ping, temperatura y batería** a la vista.
 - **Sonido en la PC**, capturas y grabación de la partida.
@@ -34,11 +34,9 @@ Para actualizar, instala encima: tus teclas y ajustes se conservan.
 
 ## Tus teclas
 
-![Editor de teclas](docs/capturas/teclas.png)
+Se colocan en vivo, sobre el juego en marcha: pulsa F2 durante la partida, o **Editar en el juego** en la pestaña Teclas.
 
-También se editan durante el juego, con F2:
-
-![Editor durante el juego](docs/capturas/editor.png)
+![Editor sobre el juego](docs/capturas/editor.png)
 
 | Tecla | Durante el juego |
 |---|---|

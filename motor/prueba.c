@@ -90,6 +90,18 @@ int main(void) {
   preparar(); Control *d = nuevo(T_DESLIZAR, 50, 50, NULL); d->radio = 14; d->lado[0] = nu_indice(&N, "WheelUp"); nu_pulso(&N, "WheelUp", reloj); hasta(reloj + 300); ver("deslizar con la rueda", T[0].y == 50 && fabs(T[nT - 1].y - 36) < 1e-9 && !apoyados());
   preparar(); Control *z = nuevo(T_ZOOM, 50, 50, NULL); z->radio = 14; z->acercar = nu_indice(&N, "KeyO"); tecla("KeyO", 1); hasta(reloj + 40); ver("zoom: dos dedos", apoyados() == 2); nu_soltar(&N); ver("zoom: cortado a la mitad se levanta", !apoyados());
   preparar(); nuevo(T_LIBRE, 90, 10, "AltLeft"); nu_apuntar(&N, 1, reloj); nu_mouse(&N, 5, 0, reloj); double antes = girado[0]; tecla("AltLeft", 1); for (int i = 0; i < 50; i++) { hasta(reloj + 4); nu_mouse(&N, -5, 0, reloj); } ver("mirar libre no mueve la cámara", girado[0] == antes && D[160].x < 90); tecla("AltLeft", 0); ver("mirar libre se levanta", !D[160].abajo);
+  // Una tecla responde en el mismo instante, y ni un golpe muy corto ni pulsar dos veces seguidas se pierden.
+  preparar(); N.fps = 90; tecla("Mouse0", 1); double t0 = reloj; hasta(reloj + 3); tecla("Mouse0", 0); ver("toque: al instante, y un golpe corto sigue apoyado", nT == 1 && T[0].t == t0 && D[80].abajo);
+  hasta(reloj + 60); ver("toque: dura un cuadro del juego y se levanta", nT == 2 && T[1].t - T[0].t >= 18 && T[1].t - T[0].t < 19 && !apoyados());
+  nT = 0; for (int i = 0; i < 20; i++) { tecla("Mouse0", 1); hasta(reloj + 5); tecla("Mouse0", 0); hasta(reloj + 5); } hasta(reloj + 60);
+  m = 0; for (int i = 0; i < nT; i++) m += T[i].a == APOYAR; ver("toque: 20 golpes cada 10 ms son 20 toques", m == 20 && !apoyados());
+  tecla("Mouse0", 1); hasta(reloj + 3); tecla("Mouse0", 0); nu_soltar(&N); ver("toque: soltar todo no espera", !apoyados()); hasta(reloj + 60);
+  preparar(); a = nuevo(T_MACRO, 30, 30, "KeyG"); a->secuencia = 1; a->np = 2; a->punto[1][0] = 40; a->punto[1][1] = 40;
+  t0 = reloj; tecla("KeyG", 1); tecla("KeyG", 0); int al = nT == 1 && T[0].t == t0; hasta(reloj + 50); tecla("KeyG", 1); tecla("KeyG", 0); hasta(reloj + 1000);
+  ver("macro: empieza al instante y si se pulsa dos veces se hace dos veces", al && nT == 8 && !apoyados());
+  preparar(); d = nuevo(T_DESLIZAR, 50, 50, NULL); d->lado[0] = nu_indice(&N, "KeyE"); tecla("KeyE", 1); tecla("KeyE", 0); hasta(reloj + 30); tecla("KeyE", 1); tecla("KeyE", 0); hasta(reloj + 500);
+  m = 0; for (int i = 0; i < nT; i++) m += T[i].a == APOYAR; ver("deslizar: dos veces seguidas son dos", m == 2 && !apoyados());
+
   printf(mal ? "MAL %d\n" : "BIEN\n", mal);
   return mal != 0;
 }

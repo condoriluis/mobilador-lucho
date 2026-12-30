@@ -7,7 +7,8 @@
 const video = document.getElementById('video'), guia = document.getElementById('guia');
 const panel = document.getElementById('panel'), marco = document.getElementById('marco');
 const lateral = document.getElementById('lateral'), paleta = document.getElementById('paleta'), flotante = document.getElementById('flotante');
-let altoMarco = 0, anchoPanel = 0;
+const columna = document.getElementById('columna'), cuadroNombre = document.getElementById('nombre-perfil');
+let altoMarco = 0, ancho = 0, altoJuego = 0, fuera = false; // `ancho`: lo que ocupan la columna y el panel a la derecha del juego
 paleta.innerHTML = htmlPaleta('data-t');
 const ABAJO = 0, ARRIBA = 1, MOVER = 2;
 const DEDO_CURSOR = 999999, DEDOS_POR_BOTON = 40, TOQUE_MS = 35;
@@ -27,11 +28,14 @@ function decir(texto, ms = 4500) { guia.textContent = texto; clearTimeout(relojG
 
 function encajar() {
   // El video ocupa la ventana menos la barra de título, igual que la ventana de scrcpy que hay debajo.
-  const W = window.innerWidth - anchoPanel, H = window.innerHeight - altoMarco;
+  const W = window.innerWidth - ancho, H = altoJuego || window.innerHeight - altoMarco;
   const e = tamano ? Math.min(W / tamano.ancho, H / tamano.alto) : 1;
   const width = tamano ? tamano.ancho * e : W, height = tamano ? tamano.alto * e : H;
   caja = { x: (W - width) / 2, y: altoMarco + (H - height) / 2, width, height };
   Object.assign(video.style, { left: `${caja.x}px`, top: `${caja.y}px`, width: `${width}px`, height: `${height}px` });
+  // El negro que rodea al video se queda dentro del marco del juego: la columna y el panel flotan aparte.
+  const y = caja.y - altoMarco;
+  video.style.setProperty('--negro', `inset(${[y, W - caja.x - width, H - y - height, caja.x].map((n) => `${-n - 1}px`).join(' ')})`);
 }
 
 function soltarTodo() {
@@ -45,11 +49,12 @@ function soltarTodo() {
 
 /** Prepara el juego con un perfil: crea las fichas y los botones que escuchan cada tecla. */
 function montar(dato) {
-  ultimo = dato; conMotor = !!dato.motor;
+  ultimo = { ...dato, editar: false }; conMotor = !!dato.motor;
   document.documentElement.dataset.color = dato.color || 'cian';
   tamano = dato.tamano; atajos = dato.atajos || atajos;
-  altoMarco = dato.marco || 0; anchoPanel = dato.panel || 0;
-  document.body.classList.toggle('acoplado', !!anchoPanel);
+  altoMarco = dato.marco || 0; ancho = dato.lado || 0; altoJuego = dato.alto || 0; fuera = !!dato.panelFuera;
+  document.body.classList.toggle('acoplado', fuera); columna.hidden = !altoMarco;
+  document.body.style.setProperty('--lado-derecho', `${ancho}px`);
   marco.hidden = !altoMarco;
   document.body.classList.toggle('conMarco', !!altoMarco);
   document.body.style.setProperty('--marco', `${altoMarco}px`);
@@ -61,7 +66,7 @@ function montar(dato) {
   perfil = dato.perfil;
   // Con el celular en vertical no hay juego que controlar: ni teclas dibujadas ni mapeo, solo el clic como dedo.
   vertical = !!tamano && tamano.alto > tamano.ancho;
-  document.body.classList.toggle('ocultas', !dato.verTeclas);
+  verTeclas(!!dato.verTeclas);
   video.textContent = ''; porTecla = new Map(); botones = []; palancas = []; mira = null;
   (vertical ? [] : perfil.teclas).forEach((k, i) => {
     const ficha = document.createElement('div');
@@ -80,7 +85,8 @@ function montar(dato) {
   });
   if (document.pointerLockElement && !mira) document.exitPointerLock();
   // Como en otros emuladores, se empieza con el cursor libre para moverse por los menús; la mira se activa con su tecla.
-  decir(vertical ? 'Abre tu juego' : mira ? `${nombreTecla(perfil.cursor)}: mira. ${nombreTecla(atajos.editar)}: editar teclas.` : `${nombreTecla(atajos.editar)}: editar teclas.`, 6000);
+  decir(vertical ? (dato.editar ? 'Abre tu juego para editar las teclas' : 'Abre tu juego') : mira ? `${nombreTecla(perfil.cursor)}: mira. ${nombreTecla(atajos.editar)}: editar teclas.` : `${nombreTecla(atajos.editar)}: editar teclas.`, 6000);
+  if (dato.editar && !vertical) editar(); // pedido desde el panel
 }
 
 // ---------- palanca de movimiento ----------
@@ -340,7 +346,7 @@ function acomodarPanel() {
   const k = borrador && borrador.teclas[editor.sel], ajustes = !!k && (editor.verAjustes === 'todo' || (editor.verAjustes && !['toque', 'libre'].includes(k.tipo)));
   lateral.classList.toggle('ajustes', ajustes);
   document.getElementById('titulo-panel').textContent = ajustes ? CONTROLES.find((c) => c[0] === k.tipo)[1] : 'Editor de controles';
-  lateral.classList.toggle('arrastrando', !!editor.arrastre && !anchoPanel);
+  lateral.classList.toggle('arrastrando', !!editor.arrastre && !fuera);
 }
 const editor = new EditorTeclas({ alPintar: acomodarPanel, cual: () => indiceBorrador, leer: () => borrador, escribir: (nuevo) => { borrador = nuevo; editor.pintar(); },
   reservadas: () => ({ F11: 'Pantalla completa', [atajos.teclas]: 'Mostrar las teclas', [atajos.editar]: 'Editar las teclas', [atajos.volver]: 'Volver al juego', [atajos.terminar]: 'Terminar' }) });
@@ -353,7 +359,7 @@ function editar() {
   editando = true;
   borrador = structuredClone(perfil); indiceBorrador = ultimo.indice; // se guardará en este perfil, aunque el panel elija otro
   original = structuredClone(perfil); pintarPerfiles(ultimo.perfiles || [perfil.nombre]);
-  document.body.classList.add('editando');
+  document.body.classList.add('editando'); columna.querySelector('[data-l=editar]').setAttribute('aria-pressed', true);
   lateral.hidden = false; flotante.hidden = true;
   window.api.pedir('editor', true);
   Object.assign(editor, { sel: -1, escucha: '', nuevo: -1, aviso: '' });
@@ -365,7 +371,7 @@ async function dejarDeEditar(guardar) {
   if (guardar && document.activeElement && panel.contains(document.activeElement)) document.activeElement.blur();
   const nuevo = borrador;
   editando = false; borrador = null; editor.escucha = '';
-  document.body.classList.remove('editando');
+  document.body.classList.remove('editando'); columna.querySelector('[data-l=editar]').removeAttribute('aria-pressed'); renombrar(false);
   lateral.hidden = true; panel.textContent = '';
   window.api.pedir('editor', false);
   // Se vuelve a jugar con lo nuevo al instante; el programa lo guarda y devuelve el perfil ya revisado.
@@ -378,10 +384,22 @@ async function dejarDeEditar(guardar) {
 marco.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-m]');
   if (!b) return;
-  if (b.dataset.m === 'teclas') return editando ? dejarDeEditar(true) : editar();
   if (b.dataset.m === 'cerrar') window.api.pedir('terminar'); else window.api.pedir('ventanaJuego', b.dataset.m);
 });
 flotante.addEventListener('click', () => editar());
+/** Muestra u oculta las teclas mientras se juega (F1 o el ojo de la columna). */
+function verTeclas(si) { document.body.classList.toggle('ocultas', !si); columna.querySelector('[data-l=ver]').setAttribute('aria-pressed', si); }
+columna.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-l]');
+  if (!b) return;
+  b.blur(); // para que una tecla del juego no lo vuelva a pulsar
+  const que = b.dataset.l;
+  if (que === 'editar') return editando ? dejarDeEditar(true) : editar();
+  if (que === 'ver') return verTeclas(document.body.classList.contains('ocultas'));
+  if (['completa', 'mas', 'menos'].includes(que)) return window.api.pedir('ventanaJuego', que);
+  if (que === 'terminar') return window.api.pedir(que);
+  window.api.pedir('tecla', que);
+});
 
 // Paleta: cada control se arrastra hasta su sitio en el juego (o se pulsa, y aparece en el centro).
 let arrastre = null;
@@ -413,7 +431,7 @@ const finArrastre = (e) => {
   a.fantasma.remove();
   const x = ((e.clientX - caja.x) / caja.width) * 100, y = ((e.clientY - caja.y) / caja.height) * 100;
   // Solo cuenta si se suelta sobre el juego y no sobre la propia columna de edición.
-  if (e.type === 'pointerup' && x >= 0 && x <= 100 && y >= 0 && y <= 100 && !document.elementFromPoint(e.clientX, e.clientY)?.closest('#lateral, #marco')) soltarControl(a.tipo, x, y);
+  if (e.type === 'pointerup' && x >= 0 && x <= 100 && y >= 0 && y <= 100 && !document.elementFromPoint(e.clientX, e.clientY)?.closest('#lateral, #marco, #columna')) soltarControl(a.tipo, x, y);
 };
 paleta.addEventListener('pointerup', finArrastre);
 paleta.addEventListener('pointercancel', finArrastre);
@@ -421,15 +439,41 @@ paleta.addEventListener('pointercancel', finArrastre);
 const listaPerfiles = document.getElementById('perfiles');
 function pintarPerfiles(nombres) {
   listaPerfiles.replaceChildren(...nombres.map((n, i) => { const o = document.createElement('option'); o.value = i; o.textContent = n; o.selected = i === indiceBorrador; return o; }));
+  lateral.querySelector('[data-b=eliminar]').disabled = nombres.length < 2;
 }
 /** Pasa a otro perfil sin salir del editor. Lo que llevabas en este se guarda antes. */
 async function cambiarPerfil(cual) {
-  await window.api.pedir('guardarPerfil', { indice: indiceBorrador, perfil: borrador });
+  if (cual !== 'quitar') await window.api.pedir('guardarPerfil', { indice: indiceBorrador, perfil: borrador });
   const r = await window.api.pedir('perfilVivo', cual);
   if (!editando || !r || r.error) return;
   borrador = structuredClone(r.dato.perfil); indiceBorrador = r.dato.indice; original = structuredClone(borrador);
   Object.assign(editor, { sel: -1, escucha: '', nuevo: -1, aviso: '' });
   pintarPerfiles(r.dato.perfiles); editor.pintar();
+}
+const botonB = (que) => lateral.querySelector(`[data-b=${que}]`);
+function renombrar(si) {
+  if (!si && !cuadroNombre.hidden && borrador && cuadroNombre.value.trim()) { borrador.nombre = cuadroNombre.value.trim(); listaPerfiles.selectedOptions[0].textContent = borrador.nombre; }
+  cuadroNombre.hidden = !si; listaPerfiles.hidden = si;
+  if (si) { cuadroNombre.value = borrador.nombre; cuadroNombre.focus(); cuadroNombre.select(); }
+}
+cuadroNombre.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') renombrar(false); });
+cuadroNombre.addEventListener('blur', () => renombrar(false));
+/** Importar o exportar sin salir del editor. Lo que llevas se guarda antes, y se exporta tal como se ve. */
+async function archivo(orden) {
+  await cambiarPerfil(indiceBorrador);
+  const r = await window.api.pedir(orden);
+  if (!editando) return;
+  if (r && r.error) { editor.aviso = r.error; return editor.pintar(); }
+  if (orden === 'importar' && r && r.dato) await cambiarAlActual();
+}
+async function cambiarAlActual() { const r = await window.api.pedir('perfilVivo', 'actual'); if (r && r.dato) { indiceBorrador = r.dato.indice; borrador = r.dato.perfil; await cambiarPerfil(indiceBorrador); } }
+// Eliminar pide un segundo clic: no se puede deshacer.
+let seguro = 0;
+function eliminar() {
+  const b = botonB('eliminar');
+  if (!seguro) { b.textContent = 'Pulsa otra vez para eliminar'; seguro = setTimeout(() => { seguro = 0; b.textContent = 'Eliminar'; }, 2500); return; }
+  clearTimeout(seguro); seguro = 0; b.textContent = 'Eliminar';
+  cambiarPerfil(indiceBorrador).then(() => cambiarPerfil('quitar'));
 }
 listaPerfiles.addEventListener('change', () => cambiarPerfil(Number(listaPerfiles.value)));
 lateral.addEventListener('click', (e) => {
@@ -437,6 +481,9 @@ lateral.addEventListener('click', (e) => {
   if (!b) return;
   const orden = b.dataset.b;
   if (orden === 'nuevo') cambiarPerfil('nuevo');
+  if (orden === 'renombrar') renombrar(true);
+  if (orden === 'importar' || orden === 'exportar') archivo(orden);
+  if (orden === 'eliminar') eliminar();
   if (orden === 'deshacer') editor.deshacer();
   if (orden === 'reiniciar') { editor.cambiar(() => {}); borrador = structuredClone(original); Object.assign(editor, { sel: -1, escucha: '', nuevo: -1, aviso: '' }); editor.pintar(); }
   if (orden === 'lista') { editor.escucha = ''; editor.sel = -1; editor.pintar(); }
@@ -521,7 +568,7 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat && (esAtajo || pulsadas.has(e.code))) return;
   // Los atajos van antes que las teclas del juego.
   if (e.code === atajos.terminar) return window.api.pedir('terminar');
-  if (e.code === atajos.teclas) return document.body.classList.toggle('ocultas');
+  if (e.code === atajos.teclas) return verTeclas(document.body.classList.contains('ocultas'));
   if (e.code === atajos.editar) return editar();
   if (e.code === 'F11') return window.api.pedir('ventanaJuego', 'completa');
   if (e.code === perfil.cursor && mira) return maestra(true);
@@ -538,7 +585,7 @@ window.addEventListener('keyup', (e) => {
   moverPalancas();
 });
 window.addEventListener('mousedown', (e) => {
-  if (editando || enPausa || !perfil || e.target.closest('#marco, #flotante')) return;
+  if (editando || enPausa || !perfil || e.target.closest('#marco, #flotante, #columna') || (!apuntando && e.clientX >= window.innerWidth - ancho)) return;
   e.preventDefault();
   if (`Mouse${e.button}` === perfil.cursor && mira) return maestra(true);
   if (miraPendiente) { miraPendiente = false; quiereMira = true; return aplicarMira(); }

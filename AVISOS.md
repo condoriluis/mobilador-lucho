@@ -22,6 +22,11 @@ Estas bibliotecas son archivos `.dll` separados dentro de la carpeta `scrcpy`: p
 Copyright (c) Electron contributors. Licencia MIT. Incluye Chromium y Node.js, con sus propias licencias
 (`LICENSE.electron.txt` y `LICENSES.chromium.html`, en la carpeta de instalación).
 
+## Saira
+
+Copyright 2020 The Saira Project Authors (https://github.com/Omnibus-Type/Saira). Es la letra de la app, bajo la licencia
+SIL Open Font 1.1. El texto completo va dentro de la app, en `web/letra/LICENSE.txt`.
+
 ## App para Android
 
 Mobilador USB para Android incluye `scrcpy-server`, de Genymobile y Romain Vimont, bajo Apache 2.0, sin modificar:

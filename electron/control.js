@@ -1,6 +1,8 @@
 'use strict';
-// Canal de toques propio: un segundo servidor de scrcpy, sin video ni audio, que solo recibe toques.
+// Canal de toques. En el celular los recibe nuestro receptor (carpeta receptor/). Si un Android no lo admite, lo hace un segundo
+// servidor de scrcpy, sin video ni audio.
 const net = require('node:net');
+const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const { toque } = require('./scrcpy');
 const { abrirMotor } = require('./motor');
@@ -44,23 +46,29 @@ function intentar(puerto) {
     const fallo = () => { s.destroy(); mal(new Error('sin respuesta')); };
     const reloj = setTimeout(fallo, 1500);
     s.once('error', fallo); s.once('close', fallo);
-    s.once('data', () => { clearTimeout(reloj); s.removeListener('close', fallo); s.removeListener('error', fallo); ok(s); });
+    s.once('data', (d) => { s.fino = d[0] === 3; clearTimeout(reloj); s.removeListener('close', fallo); s.removeListener('error', fallo); ok(s); });
   });
 }
 
 /**
  * Abre el canal. `alFallar(motivo)` avisa si el celular rechaza los toques ('permiso') o si el canal se cae ('cerrado').
  */
-async function abrirControl(adb, serial, servidor, version, alFallar = () => {}, { motor: rutaDelMotor = '', alMotor = () => {} } = {}) {
+async function abrirControl(adb, serial, servidor, version, alFallar = () => {}, { receptor = '', ...opciones } = {}) {
+  if (receptor && fs.existsSync(receptor)) {
+    try { return await abrirCanal(adb, serial, receptor, (scid) => ['lcz.Toques', `scrcpy_${scid}`], alFallar, { ...opciones, propio: true }); } catch { /* este Android no lo admite: sigue scrcpy */ }
+  }
+  return abrirCanal(adb, serial, servidor, (scid) => ['com.genymobile.scrcpy.Server', version,
+    `scid=${scid}`, 'log_level=warn', 'video=false', 'audio=false', 'control=true', 'tunnel_forward=true', 'cleanup=false',
+    'send_device_meta=false', 'send_dummy_byte=true', 'power_on=false', 'clipboard_autosync=false'], alFallar, opciones);
+}
+async function abrirCanal(adb, serial, servidor, programa, alFallar, { motor: rutaDelMotor = '', alMotor = () => {}, propio = false } = {}) {
   const scid = (1 + Math.floor(Math.random() * 0x7ffffffe)).toString(16).padStart(8, '0');
   // Un archivo por partida: así el borrado de una no pisa el arranque de la siguiente.
   const DESTINO = `/data/local/tmp/mobilador-${scid}.jar`;
   await adb.correr(adb.en(serial, 'push', servidor, DESTINO), { espera: 20000 });
   const puerto = await puertoLibre();
   await adb.correr(adb.en(serial, 'forward', `tcp:${puerto}`, `localabstract:scrcpy_${scid}`));
-  const proceso = spawn(adb.ruta, adb.en(serial, 'shell', `CLASSPATH=${DESTINO}`, 'app_process', '/', 'com.genymobile.scrcpy.Server', version,
-    `scid=${scid}`, 'log_level=warn', 'video=false', 'audio=false', 'control=true', 'tunnel_forward=true', 'cleanup=false',
-    'send_device_meta=false', 'send_dummy_byte=true', 'power_on=false', 'clipboard_autosync=false'), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proceso = spawn(adb.ruta, adb.en(serial, 'shell', `CLASSPATH=${DESTINO}`, 'app_process', '/', ...programa(scid)), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let enchufe = null, motor = null, cerrado = false, avisado = false, muerto = false, dicho = '';
   // Dedos que siguen apoyados, con su último sitio: hay que levantarlos antes de irse o se quedan pegados en el celular.
   const dedos = crearDedos(), apoyados = dedos.apoyados;
@@ -76,7 +84,7 @@ async function abrirControl(adb, serial, servidor, version, alFallar = () => {},
   const soltarTodo = () => {
     if (motor) return motor.decir('soltar');
     if (!enchufe || enchufe.destroyed) return;
-    for (const [id, d] of apoyados) enchufe.write(toque(1, id, d.x, d.y, d.ancho, d.alto));
+    for (const [id, d] of apoyados) enchufe.write(toque(1, id, d.x, d.y, d.ancho, d.alto, enchufe.fino));
     apoyados.clear();
   };
   const cerrar = () => {
@@ -109,7 +117,7 @@ async function abrirControl(adb, serial, servidor, version, alFallar = () => {},
   return {
     /** Lo que aún no salió hacia el celular: si crece, los toques llegan tarde. */
     atasco: () => (enchufe && !enchufe.destroyed ? enchufe.writableLength : 0),
-    cerrar, soltarTodo,
+    cerrar, soltarTodo, propio,
     /** Órdenes para el motor nativo, si está en marcha. */
     motor: motor && motor.decir,
     /** La ventana del motor a la que el lector pasa lo que se pulsa (ver lector.js). */
@@ -119,7 +127,7 @@ async function abrirControl(adb, serial, servidor, version, alFallar = () => {},
       if (motor) return motor.decir(`t ${accion} ${id} ${x} ${y}`);
       if (!enchufe || enchufe.destroyed) return;
       const real = dedos.paso(accion, id, { x: x * ancho, y: y * alto, ancho, alto });
-      if (real !== null) enchufe.write(toque(real, id, x * ancho, y * alto, ancho, alto));
+      if (real !== null) enchufe.write(toque(real, id, x * ancho, y * alto, ancho, alto, enchufe.fino));
     },
   };
 }

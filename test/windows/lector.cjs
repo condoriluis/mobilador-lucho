@@ -67,5 +67,17 @@ app.whenReady().then(async () => {
   }
   await empezar(true, '125'); lector.atender(CARPETA, 0); motor.decir('juego 0'); await esperar(60); b = Buffer.alloc(0); await mover(60); await esperar(80);
   ver('sin jugar no se escucha nada', b.length === 0, String(b.length)); await acabar();
+
+  // Minimizar la ventana del video y notar que hay otro programa delante: de eso depende que las teclas dibujadas se quiten.
+  const nativa = require('../../electron/ventana-nativa'), otra = (title) => { const v = new BrowserWindow({ width: 500, height: 300, title }); return v; };
+  const v = otra('Video de prueba'), programa = otra('Otro programa'), video = nativa.buscar('Video de prueba'), capa = w.getNativeWindowHandle();
+  const delante = async (x) => { await otro('k(0x12,0,0,0);k(0x12,0,2,0);'); x.moveTop(); x.focus(); nativa.activar(x.getNativeWindowHandle()); await esperar(400); };
+  ver('encuentra la ventana del video', !!video);
+  await delante(w); ver('con la capa delante no está fuera', !nativa.estaFuera(capa, video));
+  await delante(v); ver('con el video delante no está fuera', !nativa.estaFuera(capa, video) && nativa.estaDelante(video));
+  await delante(programa); ver('con otro programa delante sí está fuera', nativa.estaFuera(capa, video));
+  nativa.minimizar(video); await esperar(500); ver('el video se minimiza', nativa.minimizada(video) && v.isMinimized());
+  nativa.colocar(video, { x: 50, y: 50, width: 400, height: 300 }); await esperar(300); ver('recolocarlo no lo saca de la barra', nativa.minimizada(video));
+  nativa.subir(video); await esperar(500); ver('y vuelve', !nativa.minimizada(video));
   app.exit(mal ? 1 : 0);
 }).catch((e) => { console.error('FALLO', e); app.exit(1); });

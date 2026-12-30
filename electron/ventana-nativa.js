@@ -17,6 +17,7 @@ function cargar() {
       existe: user32.func('bool IsWindow(intptr_t ventana)'),
       minimizada: user32.func('bool IsIconic(intptr_t ventana)'),
       mostrar: user32.func('bool ShowWindow(intptr_t ventana, int modo)'),
+      mostrarLuego: user32.func('bool ShowWindowAsync(intptr_t ventana, int modo)'),
       estilo: user32.func('int GetWindowLongW(intptr_t ventana, int cual)'),
       delante: user32.func('intptr_t GetForegroundWindow()'),
       traer: user32.func('bool SetForegroundWindow(intptr_t ventana)'),
@@ -32,17 +33,22 @@ const SIN_TAMANO = 0x0001, SIN_MOVER = 0x0002, SIN_ORDEN = 0x0004, SIN_ACTIVAR =
 // La ventana es de otro programa: sin esto, este se quedaría parado (y los toques con él) hasta que aquel contestara.
 const SIN_ESPERAR = 0x4000;
 const ESTILO_EXTRA = -20, ENCIMA_DE_TODO = 0x0008;
-const SIEMPRE_ENCIMA = -1, NORMAL = -2, MOSTRAR_SIN_ACTIVAR = 4;
+const SIEMPRE_ENCIMA = -1, NORMAL = -2, MOSTRAR_SIN_ACTIVAR = 4, MINIMIZAR = 6;
+const numero = (m) => (m.length >= 8 ? m.readBigInt64LE(0) : BigInt(m.readInt32LE(0)));
 const probar = (fn, si = false) => { const a = cargar(); if (!a) return si; try { return fn(a); } catch { return si; } };
 
 module.exports = {
   disponible: () => !!cargar(),
   /** La ventana con ese título exacto, o null. */
   buscar: (titulo) => probar((a) => a.buscar(null, titulo) || null, null),
-  /** Pone la ventana en ese rectángulo (píxeles reales). Devuelve false si ya no existe o no se pudo. */
-  colocar: (ventana, r) => !!ventana && probar((a) => !!a.existe(ventana) && !!a.colocar(ventana, 0, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), SIN_ORDEN | SIN_ACTIVAR | SIN_ESPERAR)),
+  /** Pone la ventana en ese rectángulo (píxeles reales). Devuelve false si ya no existe o no se pudo. Minimizada no se toca. */
+  colocar: (ventana, r) => !!ventana && probar((a) => !!a.existe(ventana) && (!!a.minimizada(ventana) || !!a.colocar(ventana, 0, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), SIN_ORDEN | SIN_ACTIVAR | SIN_ESPERAR))),
   /** ¿Es la ventana en la que está el usuario ahora? */
   estaDelante: (ventana) => !!ventana && probar((a) => BigInt(a.delante()) === BigInt(ventana)),
+  /** ¿Está el usuario en otro programa? `manejador` es nuestra ventana y `ventana` la del video. Entre una y otra puede no haber ninguna. */
+  estaFuera: (manejador, ventana) => probar((a) => { const d = BigInt(a.delante() || 0); return d !== 0n && d !== numero(manejador) && d !== BigInt(ventana || 0); }),
+  minimizada: (ventana) => !!ventana && probar((a) => !!a.minimizada(ventana)),
+  minimizar: (ventana) => !!ventana && probar((a) => !!a.mostrarLuego(ventana, MINIMIZAR)),
   /** La pone por delante de las demás, sin darle el teclado y sin dejarla «siempre encima». */
   subir: (ventana) => !!ventana && probar((a) => {
     if (a.minimizada(ventana)) a.mostrar(ventana, MOSTRAR_SIN_ACTIVAR);
@@ -62,7 +68,7 @@ module.exports = {
   }),
   /** Da el teclado a una ventana nuestra. Windows solo lo permite a quien ya lo tiene: por eso se une un instante a él. */
   activar: (manejador) => probar((a) => {
-    const ventana = manejador.length >= 8 ? manejador.readBigInt64LE(0) : BigInt(manejador.readInt32LE(0));
+    const ventana = numero(manejador);
     const actual = a.hiloDe(a.delante(), null), mio = a.miHilo(), unido = !!actual && actual !== mio && a.unir(mio, actual, true);
     try { return !!a.traer(ventana); } finally { if (unido) a.unir(mio, actual, false); }
   }),

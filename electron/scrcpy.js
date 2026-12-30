@@ -69,14 +69,16 @@ function encajar(caja, ancho, alto) {
   return { x: Math.round((caja.width - width) / 2), y: Math.round((caja.height - height) / 2), width, height };
 }
 
-/** Mensaje de toque del protocolo de control de scrcpy (32 bytes). */
-function toque(accion, id, x, y, ancho, alto) {
+/** Mensaje de toque (32 bytes): el del control de scrcpy o, si es `fino`, el del receptor propio (ver receptor/src/lcz/Toques.java). */
+function toque(accion, id, x, y, ancho, alto, fino = false) {
   const b = Buffer.alloc(32);
-  b[0] = 2; b[1] = accion;
+  const f = fino ? 256 : 1;
+  b[0] = fino ? 3 : 2; b[1] = accion;
   b.writeBigUInt64BE(BigInt(id), 2);
-  b.writeInt32BE(Math.round(x), 10); b.writeInt32BE(Math.round(y), 14);
+  b.writeInt32BE(Math.round(x * f), 10); b.writeInt32BE(Math.round(y * f), 14);
   b.writeUInt16BE(ancho & 0xffff, 18); b.writeUInt16BE(alto & 0xffff, 20);
   b.writeUInt16BE(accion === 1 ? 0 : 0xffff, 22);
+  if (fino) b.writeBigUInt64BE(BigInt(Math.round(performance.now() * 1000)), 24);
   return b;
 }
 

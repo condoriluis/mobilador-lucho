@@ -2,7 +2,7 @@
 #include <math.h>
 #include <string.h>
 
-enum { TOQUE_MS = 35, SALIDA_MS = 90, RAMPA_MS = 8, GESTO_MS = 12, PASOS = 6, PULSO_MS = 50 };
+enum { SALIDA_MS = 90, RAMPA_MS = 8, GESTO_MS = 12, PASOS = 6, PULSO_MS = 50 };
 #define MIRA_CUENTAS 1000.0 // cuentas del mouse que recorren la pantalla con la sensibilidad al 50 %
 #define NUNCA 1e300
 // Lo que un juego ignora de un dedo recién apoyado, hasta que lo da por arrastrado. En píxeles del celular.
@@ -84,21 +84,35 @@ static void palancaTiempo(Nucleo *n, Control *c, double t) {
 static void pellizco(Nucleo *n, Control *c, double r) { poner(n, c, 0, c->x - r / n->proporcion, c->y); poner(n, c, 1, c->x + r / n->proporcion, c->y); }
 static double abertura(const Control *c, double f) { double cerca = fmin(4, c->radio / 2); return cerca + (c->radio - cerca) * (c->abre ? f : 1 - f); }
 
+static void botonTiempo(Nucleo *n, Control *c, double t);
+static void botonDedos(Nucleo *n, Control *c, int abajo) {
+  c->cuando = NUNCA;
+  for (int k = 0; k < c->np; k++) tocar(n, abajo ? APOYAR : LEVANTAR, c->id + k, k ? c->punto[k][0] : c->fx, k ? c->punto[k][1] : c->fy);
+}
 static void boton(Nucleo *n, Control *c, int abajo, double t) {
   if (c->pulsado == abajo) return;
   c->pulsado = abajo;
-  if (c->tipo == T_REPETIDO || (c->tipo == T_MACRO && c->secuencia)) { if (abajo && !c->fase) { c->fase = 1; c->paso = 0; c->cuando = t; } return; }
-  if (abajo) { c->fx = c->x; c->fy = c->y; }
-  for (int k = 0; k < c->np; k++) tocar(n, abajo ? APOYAR : LEVANTAR, c->id + k, k ? c->punto[k][0] : c->fx, k ? c->punto[k][1] : c->fy);
+  if (c->tipo == T_REPETIDO || (c->tipo == T_MACRO && c->secuencia)) {
+    if (abajo && !c->fase) { c->fase = 1; c->paso = 0; c->cuando = t; botonTiempo(n, c, t); } else if (abajo) c->otra = 1;
+    return;
+  }
+  // Se apoya en el acto. Al soltar, el dedo dura al menos un cuadro del juego: si no, el juego podría no llegar a verlo.
+  if (!abajo) { if (t - c->desde < cuadro(n)) c->cuando = c->desde + cuadro(n); else botonDedos(n, c, 0); return; }
+  if (c->cuando < NUNCA) botonDedos(n, c, 0); // pulsada otra vez antes de tiempo: son dos toques, no uno largo
+  c->desde = t; c->fx = c->x; c->fy = c->y; botonDedos(n, c, 1);
 }
 static void gesto(Nucleo *n, Control *c, int dx, int dy, int abre, double t) {
-  if (c->fase) return; // uno a la vez
+  if (c->fase) { c->otra = 1; c->odx = dx; c->ody = dy; c->oabre = abre; return; } // uno a la vez: este va al acabar
+  c->salida = NUNCA;
   c->fase = 1; c->paso = 0; c->dx = dx; c->dy = dy; c->abre = abre; c->cuando = t + cuadro(n);
   if (c->tipo == T_ZOOM) pellizco(n, c, abertura(c, 0)); else poner(n, c, 0, c->x, c->y);
 }
 static void acabar(Nucleo *n, Control *c) { quitar(n, c, 0); quitar(n, c, 1); c->fase = 0; c->cuando = NUNCA; }
+static int esBoton(const Control *c) { return c->tipo == T_TOQUE || c->tipo == T_LIBRE || (c->tipo == T_MACRO && !c->secuencia); }
 static void botonTiempo(Nucleo *n, Control *c, double t) {
+  if (c->salida <= t) { c->otra = 0; gesto(n, c, c->odx, c->ody, c->oabre, t); return; }
   if (c->cuando > t) return;
+  if (esBoton(c)) { botonDedos(n, c, 0); return; }
   if (c->tipo == T_REPETIDO) {
     if (c->fase == 1) {
       if (!c->pulsado && c->paso) { acabar(n, c); return; }
@@ -108,10 +122,13 @@ static void botonTiempo(Nucleo *n, Control *c, double t) {
     double *p = c->punto[c->paso];
     if (c->fase == 1) {
       if (c->paso >= c->np) { if (!c->repetir || !c->pulsado) { acabar(n, c); return; } c->paso = 0; p = c->punto[0]; }
-      tocar(n, APOYAR, c->id + c->paso, p[0], p[1]); c->fase = 2; c->cuando = t + TOQUE_MS;
-    } else { tocar(n, LEVANTAR, c->id + c->paso, p[0], p[1]); c->paso++; c->fase = 1; c->cuando = t + c->pausa; }
+      tocar(n, APOYAR, c->id + c->paso, p[0], p[1]); c->fase = 2; c->cuando = t + cuadro(n);
+    } else {
+      tocar(n, LEVANTAR, c->id + c->paso, p[0], p[1]); c->paso++; c->fase = 1; c->cuando = t + c->pausa;
+      if (c->paso >= c->np && !(c->repetir && c->pulsado)) { if (c->otra) { c->otra = 0; c->paso = 0; } else acabar(n, c); }
+    }
   } else {
-    if (++c->paso > PASOS) { acabar(n, c); return; }
+    if (++c->paso > PASOS) { acabar(n, c); if (c->otra) c->salida = t + cuadro(n); return; }
     double f = (double)c->paso / PASOS;
     if (c->tipo == T_ZOOM) pellizco(n, c, abertura(c, f)); else poner(n, c, 0, c->x + c->dx * c->radio / n->proporcion * f, c->y + c->dy * c->radio * f);
     c->cuando = t + GESTO_MS;
@@ -218,9 +235,9 @@ void nu_soltar(Nucleo *n) {
     Control *c = &n->c[k];
     if (c->tipo == T_PALANCA) { if (c->fase) tocar(n, LEVANTAR, c->id, c->px, c->py); }
     else if (c->tipo == T_MACRO && c->secuencia) { if (c->fase == 2) tocar(n, LEVANTAR, c->id + c->paso, c->punto[c->paso][0], c->punto[c->paso][1]); }
-    else if (c->tipo == T_TOQUE || c->tipo == T_LIBRE || c->tipo == T_MACRO) boton(n, c, 0, 0);
+    else if (esBoton(c)) { if (c->pulsado || c->cuando < NUNCA) botonDedos(n, c, 0); }
     else { quitar(n, c, 0); quitar(n, c, 1); }
-    c->fase = c->pulsado = c->apoyados = 0; c->cuando = c->salida = NUNCA;
+    c->fase = c->pulsado = c->apoyados = c->otra = 0; c->cuando = c->salida = NUNCA;
   }
 }
 void nu_vaciar(Nucleo *n) { nu_soltar(n); n->nc = n->nt = 0; n->mira = -1; n->estado = n->apuntando = 0; }

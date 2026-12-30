@@ -1,18 +1,17 @@
 /* Capa transparente sobre la ventana del juego. Casi invisible: no puede ser del todo transparente o Windows deja pasar los clics. */
-html, body { height: 100%; margin: 0; overflow: hidden; background: rgba(0, 0, 0, .01); color: var(--tinta); font: 16px/1.4 "Segoe UI", system-ui, sans-serif; user-select: none; cursor: default; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: rgba(0, 0, 0, .01); color: var(--tinta); font: 16px/1.4 var(--letra); user-select: none; cursor: default; }
 #video { position: absolute; }
 /* Lo que el video no llena (celular en vertical, o pantalla completa) va en negro. Monta 1 px sobre el video: su ventana va en
    píxeles enteros y este hueco no, y con la diferencia quedaba una fila sin cubrir por la que se veía lo de detrás. */
-body #video::before { content: ""; position: absolute; inset: 1px; box-shadow: 0 0 0 100vmax #000; pointer-events: none; }
+body #video::before { content: ""; position: absolute; inset: 1px; box-shadow: 0 0 0 100vmax #000; clip-path: var(--negro); pointer-events: none; }
 
 /* Barra de título del juego: se arrastra para mover la ventana. */
-#marco { position: absolute; z-index: 2; inset: 0 0 auto 0; height: 34px; display: flex; align-items: center; padding-left: 12px; background: var(--lado); border-bottom: 1px solid var(--linea); font-size: 14px; font-weight: 600; -webkit-app-region: drag; }
+#marco { position: absolute; z-index: 2; inset: 0 var(--lado-derecho, 0px) auto 0; height: 34px; display: flex; align-items: center; padding-left: 12px; background: var(--lado); border-bottom: 1px solid var(--linea); font-size: 14px; font-weight: 600; -webkit-app-region: drag; }
 #marco[hidden] { display: none; }
 #marco span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #marco button { -webkit-app-region: no-drag; flex: none; width: 44px; height: 34px; border: 0; background: transparent; display: grid; place-items: center; }
 #marco button:hover { background: var(--borde); }
 #marco button.cerrar:hover { background: #c9473f; }
-#marco button.conTexto { width: auto; display: flex; gap: 8px; padding: 0 14px; margin-right: 8px; font-size: 14px; font-weight: 600; color: var(--acento); }
 /* A pantalla completa no hay barra: el botón de teclas flota, discreto, arriba a la derecha. */
 #flotante { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--borde); border-radius: 20px; background: rgba(20, 25, 34, .78); font-size: 14px; font-weight: 600; opacity: .6; }
 #flotante:hover { opacity: 1; }
@@ -27,14 +26,24 @@ body:not(.editando) .ficha:is(.palanca, .deslizar, .zoom) { padding: 0; backgrou
 .ficha.pulsada { background: color-mix(in srgb, var(--acento) 85%, transparent); color: #0c0f14; }
 .ocultas:not(.editando) .ficha { display: none; }
 
-#guia { position: absolute; top: calc(var(--marco, 0px) + 12px); left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px; background: rgba(12, 15, 20, .88); font-size: 15px; line-height: 1.3; text-align: center; pointer-events: none; }
+#guia { position: absolute; top: calc(var(--marco, 0px) + 12px); left: calc((100% - var(--lado-derecho, 0px)) / 2); transform: translateX(-50%); padding: 10px 16px; border-radius: 8px; background: rgba(12, 15, 20, .88); font-size: 15px; line-height: 1.3; text-align: center; pointer-events: none; }
 #guia:empty, .editando #guia, #lateral[hidden], #flotante[hidden] { display: none; }
 
 /* Editor de controles: una columna fuera del juego cuando cabe en la pantalla; si no, encima. */
 #lateral { position: absolute; z-index: 5; top: var(--marco, 0px); right: 0; bottom: 0; width: 260px; display: flex; flex-direction: column; gap: 12px; padding: 12px; background: var(--lado); border-left: 1px solid var(--linea); font-size: 14px; }
 #lateral.izquierda { right: auto; left: 0; border-left: 0; border-right: 1px solid var(--linea); }
 #lateral.arrastrando { opacity: .25; }
-.acoplado #lateral { right: 0; left: auto; }
+/* Fuera del juego flota: separado, con su borde, junto a la columna de botones. */
+.acoplado #lateral { inset: 0 52px 0 auto; border: 1px solid var(--linea); border-radius: 10px; }
+.conMarco:not(.acoplado) #lateral:not(.izquierda) { right: 52px; }
+#columna { position: absolute; z-index: 5; top: 0; right: 0; width: 44px; max-height: 100%; box-sizing: border-box; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; background: var(--lado); border: 1px solid var(--linea); border-radius: 10px; }
+#columna[hidden] { display: none; }
+#columna button { flex: none; width: 34px; height: 34px; border: 0; border-radius: 8px; background: transparent; color: var(--suave); display: grid; place-items: center; }
+#columna button:hover { background: var(--boton); color: var(--tinta); }
+#columna button[aria-pressed=true] { color: var(--acento); }
+#columna [data-l=terminar]:hover { background: #c9473f; color: #fff; }
+#columna svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.400; stroke-linecap: round; stroke-linejoin: round; }
+#columna hr { flex: none; width: 22px; margin: 4px 0; border: 0; border-top: 1px solid var(--linea); }
 .acoplado #lateral [data-b=lado] { display: none; }
 #lateral header { flex: none; display: flex; align-items: center; gap: 4px; font-size: 15px; }
 #lateral header button { width: 36px; height: 28px; border: 0; border-radius: 6px; background: transparent; }
@@ -42,10 +51,12 @@ body:not(.editando) .ficha:is(.palanca, .deslizar, .zoom) { padding: 0; backgrou
 #lateral header svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.500; stroke-linecap: round; stroke-linejoin: round; }
 #pista { margin: 0; flex: none; min-height: 20px; line-height: 20px; color: var(--suave); }
 #pista.alerta { color: var(--alerta); }
-#panel { flex: 1; overflow-y: auto; }
+#cuerpo { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; scrollbar-color: var(--borde) transparent; }
+#cuerpo > * { flex: none; }
+#panel:empty { display: none; }
 #panel .boton, #lateral footer .boton { min-height: 36px; white-space: normal; }
 #panel .editor { gap: 10px; }
-#panel .rango input { height: 30px; }
+#panel .rango input { height: 30px; min-width: 0; }
 #panel .rango output { min-width: 56px; }
 #panel input[type=text] { min-height: 36px; }
 #lateral footer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -54,10 +65,10 @@ body:not(.editando) .ficha:is(.palanca, .deslizar, .zoom) { padding: 0; backgrou
 #fantasma { position: fixed; z-index: 10; pointer-events: none; display: grid; place-items: center; width: 48px; height: 48px; border: 2px solid var(--acento); border-radius: 50%; background: rgba(12, 15, 20, .8); color: var(--acento); }
 #fantasma svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.400; stroke-linecap: round; stroke-linejoin: round; }
 .editando #video { background: rgba(10, 12, 14, .55); }
-#esquema { flex: none; display: flex; gap: 6px; }
-#esquema select { flex: 1; min-height: 34px; border-color: var(--borde); font-size: 14px; }
-#esquema button { width: 34px; border: 1px solid var(--borde); border-radius: 8px; background: var(--boton); display: grid; place-items: center; }
-#esquema svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.500; stroke-linecap: round; }
+#esquema { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-top: 10px; border-top: 1px solid var(--linea); }
+#esquema > :is(strong, select, input, [data-b=eliminar]) { grid-column: 1 / -1; }
+#esquema :is(select, input, .boton) { min-height: 34px; padding-block: 4px; border-color: var(--borde); font-size: 13px; }
+#esquema [hidden] { display: none; }
 #lateral.ajustes #esquema, #lateral.ajustes :is([data-b=reiniciar], [data-b=deshacer]) { display: none; }
 /* El cursor es un dedo: lo dibuja el sistema, así que se mueve sin ningún retraso. */
 body:not(.editando) { cursor: url(dedo.svg) 16 16, default; }
@@ -68,15 +79,16 @@ body.apuntando { cursor: none; }
 #datos b { font-weight: 600; font-variant-numeric: tabular-nums; }
 #datos b:empty, #datos[hidden], .editando #datos { display: none; }
 #datos .alerta { color: var(--alerta, #e8c964); }
-.conMarco #datos { top: 0; left: 132px; height: 34px; align-items: center; padding: 0; background: none; color: var(--suave, #9aa5b4); }
-@media (max-width: 660px) { .conMarco #datos [data-d=temp], .conMarco #datos [data-d=bateria] { display: none; } }
-@media (max-width: 540px) { .conMarco #datos { display: none; } }
+.conMarco #datos { top: 0; left: 158px; height: 34px; align-items: center; padding: 0; background: none; color: var(--suave, #9aa5b4); }
+@media (max-width: 740px) { .conMarco #datos [data-d=temp], .conMarco #datos [data-d=bateria] { display: none; } }
+@media (max-width: 620px) { .conMarco #datos { display: none; } }
 /* La mira no se dibuja al jugar: su sitio no es un botón. */
 body:not(.editando) .ficha[hidden] { display: none; }
-#titulo-panel { flex: 1; }
+#titulo-panel { flex: 1; font-weight: 700; font-stretch: 112%; }
+#marco > span { font-stretch: 112%; font-weight: 700; }
+/* Sobre el juego no se anima nada: cada cuadro es para la partida. */
 #lateral:not(.ajustes) [data-b=lista], #lateral.ajustes #paleta, #lateral:not(.ajustes) #panel .editor { display: none; }
 #lateral footer { flex: none; }
-#paleta { flex: 0 1 auto; overflow-y: auto; }
 @media (min-height: 680px) { #lateral.ajustes #paleta { display: grid; } #lateral.ajustes [data-b=lista] { display: none; } }
 /* Ventana bajita: los controles se compactan para que quepan todos sin bajar. */
 @media (max-height: 480px) {

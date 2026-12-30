@@ -65,8 +65,11 @@ static void decir(const char *texto) { fputs(texto, stdout); fputc('\n', stdout)
 
 // ---------- salida ----------
 // Guardián de los dedos. El celular solo entiende apoyar, mover y levantar en ese orden: lo que no tenga sentido no sale.
-enum { MAX_DEDOS = 10, COLA = 1 << 16 };
+enum { CAMARA = 3, MAX_DEDOS = 10, COLA = 1 << 16 };
 static struct { int id, x, y; } dedos[MAX_DEDOS]; static int nDedos;
+// Con el receptor propio las posiciones van en 1/256 de píxel y cada toque lleva su hora. scrcpy solo admite píxeles enteros.
+// Entonces la cámara se le manda cada 2 ms como mucho y es él quien la reparte al ritmo elegido (`paso`, en microsegundos).
+static int fino, paso = 4000; static double movido;
 static unsigned char cola[COLA]; static int enCola; // lo que Windows aún no aceptó enviar
 static struct { double entro, tarde[2048]; int n, toques, avisos, repetidos, atasco; double cuentas, huecos[2048], antes; int nh; double saltos[2048], enviado; int ns, envios; } M;
 
@@ -84,14 +87,15 @@ static void vaciarCola(void) {
     memmove(cola, cola + k, enCola -= k);
   }
 }
-static void mandar(int accion, int id, int x, int y) {
-  if (accion == MOVER && enCola > 32 * 8) return; // el cable va atrasado: un movimiento viejo ya no sirve
+static void mandar(int accion, int id, int x, int y, double hora) {
+  if ((accion == MOVER || accion == CAMARA) && enCola > 32 * 8) return; // el cable va atrasado: un movimiento viejo ya no sirve
   if (enCola + 32 > COLA) { seguir = 0; return; }
   unsigned char *b = cola + enCola; memset(b, 0, 32);
-  b[0] = 2; b[1] = (unsigned char)accion;
+  b[0] = fino ? 3 : 2; b[1] = (unsigned char)accion;
   for (int i = 0; i < 4; i++) { b[6 + i] = (unsigned char)(id >> (24 - 8 * i)); b[10 + i] = (unsigned char)(x >> (24 - 8 * i)); b[14 + i] = (unsigned char)(y >> (24 - 8 * i)); }
   b[18] = (unsigned char)(ancho >> 8); b[19] = (unsigned char)ancho; b[20] = (unsigned char)(alto >> 8); b[21] = (unsigned char)alto;
   if (accion != LEVANTAR) b[22] = b[23] = 0xff;
+  if (fino) { for (int i = 0; i < 4; i++) b[18 + i] = (unsigned char)(paso >> (24 - 8 * i)); unsigned long long u = (unsigned long long)(hora * 1000); for (int i = 0; i < 8; i++) b[24 + i] = (unsigned char)(u >> (56 - 8 * i)); }
   enCola += 32; M.toques++;
   vaciarCola();
   if (enCola > M.atasco) M.atasco = enCola;
@@ -99,19 +103,22 @@ static void mandar(int accion, int id, int x, int y) {
 }
 static void salida(void *dato, int accion, int id, double px, double py) {
   (void)dato;
-  int x = (int)lround(px * ancho / 100), y = (int)lround(py * alto / 100), i = 0;
+  int f = fino ? 256 : 1, x = (int)lround(px * ancho * f / 100), y = (int)lround(py * alto * f / 100), i = 0;
+  // La cámara lleva la hora en que se movió el mouse, que puede haber esperado su turno de envío.
+  int camara = accion == MOVER && N.mira >= 0 && (id == N.c[N.mira].id || id == N.c[N.mira].id + 1);
+  double hora = camara ? movido : ahora();
   while (i < nDedos && dedos[i].id != id) i++;
-  if (accion == LEVANTAR) { if (i == nDedos) return; dedos[i] = dedos[--nDedos]; mandar(LEVANTAR, id, x, y); return; }
+  if (accion == LEVANTAR) { if (i == nDedos) return; dedos[i] = dedos[--nDedos]; mandar(LEVANTAR, id, x, y, hora); return; }
   if (i == nDedos) {
     if (accion == MOVER || nDedos == MAX_DEDOS) return;
     nDedos++;
   } else { if (dedos[i].x == x && dedos[i].y == y) { M.repetidos++; return; } accion = MOVER; }
   dedos[i].id = id; dedos[i].x = x; dedos[i].y = y;
-  mandar(accion, id, x, y);
+  mandar(camara && fino ? CAMARA : accion, id, x, y, hora);
 }
 static void soltarTodo(void) {
   nu_soltar(&N);
-  while (nDedos) { int id = dedos[nDedos - 1].id, x = dedos[nDedos - 1].x, y = dedos[nDedos - 1].y; nDedos--; mandar(LEVANTAR, id, x, y); }
+  while (nDedos) { int id = dedos[nDedos - 1].id, x = dedos[nDedos - 1].x, y = dedos[nDedos - 1].y; nDedos--; mandar(LEVANTAR, id, x, y, ahora()); }
 }
 
 // ---------- medidas ----------
@@ -144,7 +151,7 @@ static void anotarEnvio(void) {
 }
 static void mover(double dx, double dy) {
   if (!N.apuntando || cargando) return;
-  double t = ahora();
+  double t = movido = ahora();
   M.avisos++; M.cuentas += fabs(dx) + fabs(dy);
   if (t - M.antes < 100) M.huecos[M.nh++ % 2048] = t - M.antes;
   M.antes = t; M.entro = t; nu_mouse(&N, dx, dy, t); M.entro = 0; anotarEnvio();
@@ -176,6 +183,7 @@ static void orden(char *linea) {
     if (!cargando) apuntaba = N.apuntando; // cambiar un ajuste no saca de la mira
     soltarTodo(); nu_vaciar(&N); cargando = 1;
     N.proporcion = fmax(.1, numero(&s, 16.0 / 9)); { double f = numero(&s, 0); if (f > 0) N.fps = f; } N.intervalo = 1000 / fmin(1000, fmax(60, numero(&s, 250)));
+    paso = (int)(N.intervalo * 1000); if (fino) N.intervalo = fmin(2, N.intervalo);
   } else if (!strcmp(o, "c")) {
     int tipo = entero(&s), id = entero(&s); Control *c = tipo >= 0 && tipo <= T_MIRA ? nu_nuevo(&N, tipo, id) : NULL;
     if (!c) return;
@@ -209,6 +217,7 @@ static int conectar(int puerto) {
 #endif
   char saludo; // con `adb forward` el puerto acepta aunque el celular aún no escuche: solo el saludo dice que está
   if (recv(enchufe, &saludo, 1, 0) != 1) return 0;
+  fino = saludo == 3;
   int si = 1; setsockopt(enchufe, IPPROTO_TCP, TCP_NODELAY, (char *)&si, sizeof si);
 #ifdef _WIN32
   u_long libre = 1; ioctlsocket(enchufe, FIONBIO, &libre);

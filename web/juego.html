@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'">
 <title>Mobilador LcZ</title>
 <link rel="stylesheet" href="piezas.css">
 <link rel="stylesheet" href="juego.css">
@@ -10,11 +10,8 @@
 <body>
 <header id="marco" hidden>
   <svg class="logo" viewBox="30 58 196 140" width="22" height="16" aria-hidden="true"><path class="l" d="M36 64h30v98h39l-15 30H36z"/><path class="z" d="M118 64h102l-49 98h45l-15 30h-99l49-98h-48z"/></svg><span>Mobilador LcZ</span>
-  <button type="button" data-m="teclas" class="conTexto" title="Configurar las teclas (F2)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.5h13v7h-13zM4 7h1M7.500 7h1M11 7h1M5 9.500h6"/></svg>Teclas</button>
-  <button type="button" data-m="menos" aria-label="Achicar la ventana" title="Achicar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
-  <button type="button" data-m="mas" aria-label="Agrandar la ventana" title="Agrandar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg></button>
+  <button type="button" data-m="minimizar" aria-label="Minimizar" title="Minimizar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
   <button type="button" data-m="max" aria-label="Maximizar o restaurar" title="Maximizar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5h9v9h-9z"/></svg></button>
-  <button type="button" data-m="completa" aria-label="Pantalla completa" title="Pantalla completa (F11)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 6V2.500H6M10 2.500h3.500V6M13.500 10v3.500H10M6 13.500H2.500V10"/></svg></button>
   <button type="button" data-m="cerrar" aria-label="Terminar la partida" title="Terminar" class="cerrar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.500 3.500l9 9M12.500 3.500l-9 9"/></svg></button>
 </header>
 <div id="video"></div>
@@ -23,12 +20,31 @@
 <button type="button" id="flotante" title="Configurar las teclas" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.5h13v7h-13zM4 7h1M7.500 7h1M11 7h1M5 9.500h6"/></svg>Teclas</button>
 <aside id="lateral" aria-label="Editor de controles" hidden>
   <header><button type="button" data-b="lista" title="Volver a los controles" aria-label="Volver a los controles"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3l-5 5l5 5"/></svg></button><strong id="titulo-panel">Editor de controles</strong><button type="button" data-b="deshacer" title="Deshacer (Ctrl Z)" aria-label="Deshacer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3 2.500 6.500 6 10M3 6.500h6.500a4 4 0 0 1 0 7H7"/></svg></button><button type="button" data-b="reiniciar" title="Reiniciar: deshacer los cambios" aria-label="Reiniciar: deshacer los cambios"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.500-3.500M3 2v3h3"/></svg></button><button type="button" data-b="lado" title="Cambiar de lado" aria-label="Cambiar de lado"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M5 5l-3 3l3 3M11 5l3 3l-3 3"/></svg></button></header>
-  <div id="esquema"><select id="perfiles" aria-label="Perfil"></select><button type="button" data-b="nuevo" title="Perfil nuevo" aria-label="Perfil nuevo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button></div>
-  <p id="pista" role="status"></p>
-  <div id="paleta"></div>
-  <div id="panel"></div>
+  <div id="cuerpo">
+    <div id="paleta"></div>
+    <p id="pista" role="status"></p>
+    <div id="panel"></div>
+    <div id="esquema"><strong>Perfil</strong><select id="perfiles" aria-label="Perfil"></select><input type="text" id="nombre-perfil" maxlength="40" aria-label="Nombre del perfil" hidden>
+      <button type="button" class="boton" data-b="nuevo">Nuevo</button><button type="button" class="boton" data-b="renombrar">Renombrar</button><button type="button" class="boton" data-b="importar">Importar</button><button type="button" class="boton" data-b="exportar">Exportar</button><button type="button" class="boton" data-b="eliminar">Eliminar</button></div>
+  </div>
   <footer><button type="button" class="boton" data-b="cancelar">Cancelar</button><button type="button" class="boton principal" data-b="guardar">Guardar</button></footer>
 </aside>
+<nav id="columna" aria-label="Botones del juego" hidden>
+  <button type="button" data-l="editar" title="Editar las teclas" aria-label="Editar las teclas"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.5h13v7h-13zM4 7h1M7.500 7h1M11 7h1M5 9.500h6"/></svg></button>
+  <button type="button" data-l="ver" title="Mostrar u ocultar las teclas" aria-label="Mostrar u ocultar las teclas"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.500 8c2.500-4.500 10.500-4.500 13 0c-2.500 4.500-10.500 4.500-13 0zM8 6.200a1.800 1.800 0 1 0 0 3.600a1.800 1.800 0 1 0 0-3.600"/></svg></button>
+  <button type="button" data-l="completa" title="Pantalla completa (F11)" aria-label="Pantalla completa (F11)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 6V2.500H6M10 2.500h3.500V6M13.500 10v3.500H10M6 13.500H2.500V10"/></svg></button>
+  <button type="button" data-l="mas" title="Agrandar la ventana" aria-label="Agrandar la ventana"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.500a4.500 4.500 0 1 0 0 9a4.500 4.500 0 1 0 0-9M10.300 10.300l3.200 3.200M5 7h4M7 5v4"/></svg></button>
+  <button type="button" data-l="menos" title="Achicar la ventana" aria-label="Achicar la ventana"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.500a4.500 4.500 0 1 0 0 9a4.500 4.500 0 1 0 0-9M10.300 10.300l3.200 3.200M5 7h4"/></svg></button>
+  <hr>
+  <button type="button" data-l="subir" title="Subir volumen" aria-label="Subir volumen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6v4h2.500L8 13V3L4.500 6zM12.500 6v4M10.500 8h4"/></svg></button>
+  <button type="button" data-l="bajar" title="Bajar volumen" aria-label="Bajar volumen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6v4h2.500L8 13V3L4.500 6zM10.500 8h4"/></svg></button>
+  <hr>
+  <button type="button" data-l="atras" title="Atrás" aria-label="Atrás"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3l-5 5l5 5"/></svg></button>
+  <button type="button" data-l="inicio" title="Inicio" aria-label="Inicio"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3a5 5 0 1 0 0 10a5 5 0 1 0 0-10"/></svg></button>
+  <button type="button" data-l="recientes" title="Recientes" aria-label="Recientes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.500 3.500h9v9h-9z"/></svg></button>
+  <hr>
+  <button type="button" data-l="terminar" title="Terminar la partida" aria-label="Terminar la partida"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v6M4.500 4.500a5 5 0 1 0 7 0"/></svg></button>
+</nav>
 <script src="teclas.js"></script>
 <script src="editor.js"></script>
 <script src="juego.js"></script>

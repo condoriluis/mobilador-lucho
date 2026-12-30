@@ -27,7 +27,7 @@ const ESQUEMA = {
   mando: { t: 'bool', def: false },
   puntero: { t: 'entero', min: -7, max: 7, def: 0 }, // velocidad del cursor de Android con app de teclas; 0: la que tenga el celular
   grabar: { t: 'bool', def: false },
-  envio: { t: 'lista', v: ['125', '250', '500', '1000'], def: '125' },
+  envio: { t: 'lista', v: ['125', '250', '500', '1000'], def: '250' },
   color: { t: 'lista', v: ['cian', 'violeta', 'rojo', 'verde'], def: 'cian' },
   verTeclas: { t: 'bool', def: true },
   // FPS, ping, temperatura y batería a la vista durante la partida.

@@ -19,6 +19,7 @@ const correr = (programa, args, opciones = {}) => execFileSync(programa, args, {
 
 correr(process.execPath, ['scripts/descargar-scrcpy.mjs']);
 correr(process.execPath, ['scripts/compilar-motor.mjs']);
+correr(process.execPath, ['scripts/compilar-receptor.mjs']);
 // koffi trae su parte nativa en un paquete por sistema. Al empaquetar desde otro sistema hay que pedir el de Windows.
 if (process.platform !== 'win32') correr('npm', ['install', '--no-save', '--os=win32', '--cpu=x64', '--no-audit', '--no-fund', 'koffi']);
 if (!existsSync(path.join(raiz, 'node_modules', '@koromix', 'koffi-win32-x64'))) throw new Error('Falta la parte de Windows de koffi (@koromix/koffi-win32-x64).');
